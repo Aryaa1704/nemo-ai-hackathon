@@ -26,10 +26,7 @@ export function getApiBaseUrl(): string {
   if (envUrl && envUrl.trim().length > 0) {
     return envUrl.replace(/\/+$/, '');
   }
-  if (Platform.OS === 'android') {
-    return 'http://10.0.2.2:4000/api';
-  }
-  return 'http://localhost:4000/api';
+  return 'https://nemoai-nu.vercel.app/api';
 }
 
 export class ApiError extends Error {
