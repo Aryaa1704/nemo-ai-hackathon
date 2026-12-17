@@ -1,0 +1,268 @@
+const pdfParse = require('pdf-parse');
+const { callAIWaterfall, normalizeCategory } = require('./nemoAI');
+
+const RECURRING_KEYWORDS = [
+  'netflix', 'spotify', 'amazon prime', 'prime video', 'hotstar', 'disney',
+  'youtube', 'apple', 'icloud', 'google one', 'gym', 'cult.fit', 'fitness',
+  'rent', 'lease', 'maintenance', 'electricity', 'water bill', 'gas bill',
+  'broadband', 'airtel', 'jio', 'act fibernet', 'wifi', 'internet',
+  'emi', 'loan', 'sip', 'mutual fund', 'insurance', 'lic', 'salary', 'payroll',
+];
+
+const KEYWORD_CATEGORIES = [
+  { pattern: /\b(salary|payroll|wages|stipend|dividend|interest\s+credit|bonus)\b/i, category: 'Salary & Income', isIncome: true },
+  { pattern: /\b(refund|cashback|reimbursement)\b/i, category: 'Other', isIncome: true },
+  { pattern: /\b(swiggy|zomato|starbucks|cafe|coffee|restaurant|mcdonald|kfc|domino|pizza|dining|bakery|food)\b/i, category: 'Food & Dining' },
+  { pattern: /\b(blinkit|zepto|instamart|bigbasket|dmart|supermarket|grocery|groceries|walmart|whole\s*foods|trader\s*joe)\b/i, category: 'Groceries' },
+  { pattern: /\b(uber|ola|rapido|lyft|metro|irctc|railway|flight|indigo|fuel|petrol|diesel|shell|hpcl|bpcl|parking|toll)\b/i, category: 'Transport' },
+  { pattern: /\b(netflix|spotify|prime|hotstar|disney|youtube|apple\.com|icloud|subscription|membership)\b/i, category: 'Subscriptions' },
+  { pattern: /\b(rent|landlord|housing|society|maintenance|mortgage)\b/i, category: 'Housing & Rent' },
+  { pattern: /\b(electricity|bescom|tata\s*power|water|gas|airtel|jio|vodafone|vi\b|broadband|internet|wifi|recharge|utility)\b/i, category: 'Utilities' },
+  { pattern: /\b(amazon|flipkart|myntra|ajio|nykaa|zara|h&m|ikea|mall|store|shopping)\b/i, category: 'Shopping' },
+  { pattern: /\b(pharmacy|apollo|medplus|1mg|pharmeasy|hospital|clinic|doctor|dental|gym|cult\.fit|fitness)\b/i, category: 'Health & Fitness' },
+  { pattern: /\b(bookmyshow|pvr|inox|cinema|movie|concert|steam|playstation|xbox|gaming)\b/i, category: 'Entertainment' },
+  { pattern: /\b(udemy|coursera|tuition|school|college|university|books)\b/i, category: 'Education' },
+];
+
+function categorizeDescription(description, typeHint) {
+  const desc = String(description || '');
+  for (const rule of KEYWORD_CATEGORIES) {
+    if (rule.pattern.test(desc)) {
+      return rule.category;
+    }
+  }
+  return typeHint === 'INCOME' ? 'Salary & Income' : 'Other';
+}
+
+function isRecurringDescription(description) {
+  const lower = String(description || '').toLowerCase();
+  return RECURRING_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
+function normalizeDate(rawDate) {
+  if (!rawDate) return new Date().toISOString().slice(0, 10);
+  const str = String(rawDate).trim();
+
+  // YYYY-MM-DD or YYYY/MM/DD
+  let m = str.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  if (m) {
+    return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  }
+
+  // DD/MM/YYYY or DD-MM-YYYY or DD/MM/YY
+  m = str.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+  if (m) {
+    const day = parseInt(m[1], 10);
+    const month = parseInt(m[2], 10);
+    let year = m[3];
+    if (year.length === 2) year = `20${year}`;
+    // Handle MM/DD/YYYY if month > 12
+    if (month > 12 && day <= 12) {
+      return `${year}-${String(day).padStart(2, '0')}-${String(month).padStart(2, '0')}`;
+    }
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+
+  // DD MMM YYYY (e.g. 15 Jan 2026 or 15-Jan-2026)
+  const parsed = Date.parse(str);
+  if (!Number.isNaN(parsed)) {
+    return new Date(parsed).toISOString().slice(0, 10);
+  }
+
+  return new Date().toISOString().slice(0, 10);
+}
+
+function normalizeTransactions(list) {
+  if (!Array.isArray(list)) return [];
+  const results = [];
+
+  for (const item of list) {
+    if (!item) continue;
+    const rawAmount = typeof item.amount === 'number'
+      ? item.amount
+      : parseFloat(String(item.amount || '').replace(/[^0-9.-]/g, ''));
+    if (!Number.isFinite(rawAmount) || rawAmount === 0) continue;
+
+    const amount = Math.round(Math.abs(rawAmount) * 100) / 100;
+    const description = String(item.description || 'Bank Transaction').trim().replace(/\s+/g, ' ').slice(0, 140);
+    const type = String(item.type || '').toUpperCase() === 'INCOME' ? 'INCOME' : 'EXPENSE';
+    const category = item.category
+      ? normalizeCategory(item.category)
+      : categorizeDescription(description, type);
+    const isRecurring = typeof item.isRecurring === 'boolean'
+      ? item.isRecurring
+      : isRecurringDescription(description);
+
+    results.push({
+      date: normalizeDate(item.date),
+      description,
+      amount,
+      type,
+      category,
+      isRecurring,
+    });
+  }
+
+  return results;
+}
+
+function parseStatementWithRegex(text) {
+  const lines = String(text || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length >= 10);
+
+  const dateRegex = /^(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}[\s-][A-Za-z]{3}[\s-]\d{2,4})\b/;
+  const amountRegex = /(?:[₹$€£]|Rs\.?|INR)?\s*([+-]?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|[+-]?\d+(?:\.\d{1,2})?)\s*(CR|DR|Credit|Debit)?\b/gi;
+
+  const extracted = [];
+
+  for (const line of lines) {
+    // Skip header/footer/balance-only lines
+    if (/^(date|particulars|description|narration|opening balance|closing balance|statement|page\s+\d)/i.test(line)) {
+      continue;
+    }
+
+    const dateMatch = line.match(dateRegex);
+    if (!dateMatch) continue;
+
+    const rawDate = dateMatch[1];
+    const rest = line.slice(dateMatch[0].length).trim();
+
+    const amountMatches = [...rest.matchAll(amountRegex)].filter((m) => {
+      const numStr = m[1].replace(/,/g, '');
+      const val = Math.abs(parseFloat(numStr));
+      return Number.isFinite(val) && val > 0 && (m[0].includes('.') || m[2] || /[₹$€£]|Rs/i.test(m[0]) || val >= 10);
+    });
+
+    if (amountMatches.length === 0) continue;
+
+    // If there are multiple numbers (e.g., Debit/Credit + Running Balance), the transaction amount is usually the first or second-to-last
+    const chosen = amountMatches.length >= 2 ? amountMatches[amountMatches.length - 2] : amountMatches[0];
+    const rawNum = parseFloat(chosen[1].replace(/,/g, ''));
+    const marker = (chosen[2] || '').toUpperCase();
+
+    const firstAmountIdx = rest.indexOf(amountMatches[0][0]);
+    const description = (firstAmountIdx > 0 ? rest.slice(0, firstAmountIdx) : rest)
+      .replace(/\b(CR|DR|UPI|IMPS|NEFT)\b/gi, (m) => m.toUpperCase())
+      .trim() || 'Bank Transaction';
+
+    const isCredit = marker === 'CR'
+      || marker === 'CREDIT'
+      || rawNum > 0 && /\b(salary|credit|cr\b|refund|cashback|deposit|interest\s+credit|dividend)\b/i.test(line)
+      || (chosen[1].startsWith('+'));
+
+    const isDebit = marker === 'DR'
+      || marker === 'DEBIT'
+      || chosen[1].startsWith('-');
+
+    const type = isCredit && !isDebit ? 'INCOME' : 'EXPENSE';
+
+    extracted.push({
+      date: normalizeDate(rawDate),
+      description: description.slice(0, 140),
+      amount: Math.round(Math.abs(rawNum) * 100) / 100,
+      type,
+      category: categorizeDescription(description, type),
+      isRecurring: isRecurringDescription(description),
+    });
+  }
+
+  return extracted;
+}
+
+function buildSummary(transactions) {
+  let totalIncome = 0;
+  let totalExpenses = 0;
+  const categories = {};
+
+  for (const tx of transactions) {
+    if (tx.type === 'INCOME') {
+      totalIncome += tx.amount;
+    } else {
+      totalExpenses += tx.amount;
+      categories[tx.category] = Math.round(((categories[tx.category] || 0) + tx.amount) * 100) / 100;
+    }
+  }
+
+  return {
+    totalIncome: Math.round(totalIncome * 100) / 100,
+    totalExpenses: Math.round(totalExpenses * 100) / 100,
+    categories,
+  };
+}
+
+/**
+ * Parse a bank statement PDF Buffer into structured transactions and summary.
+ * Uses strict AI Waterfall (Groq -> Gemini -> Robust Regex/Keyword Fallback).
+ */
+async function parseBankStatementPdf(buffer) {
+  if (!buffer || !Buffer.isBuffer(buffer) || buffer.length === 0) {
+    throw new Error('Empty or invalid PDF buffer');
+  }
+
+  const pdfData = await pdfParse(buffer);
+  const rawText = (pdfData?.text || '').trim();
+
+  if (!rawText) {
+    return {
+      extractedTransactions: [],
+      summary: { totalIncome: 0, totalExpenses: 0, categories: {} },
+    };
+  }
+
+  const truncatedText = rawText.slice(0, 18000);
+  const systemPrompt = `You are a financial document parser. Extract all bank transactions from the statement text.
+Return ONLY valid JSON with this exact shape:
+{
+  "transactions": [
+    {
+      "date": "YYYY-MM-DD",
+      "description": "Clean merchant or transaction description",
+      "amount": 1234.56,
+      "type": "INCOME" | "EXPENSE",
+      "category": "Food & Dining" | "Groceries" | "Transport" | "Shopping" | "Utilities" | "Housing & Rent" | "Entertainment" | "Health & Fitness" | "Subscriptions" | "Salary & Income" | "Education" | "Other",
+      "isRecurring": boolean
+    }
+  ]
+}
+Rules:
+- "amount" must always be a positive number.
+- Ignore opening/closing balance summary lines and headers.
+- Detect recurring bills/subscriptions/salary accurately.`;
+
+  let extractedTransactions = [];
+
+  const aiResult = await callAIWaterfall(
+    [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: truncatedText },
+    ],
+    { temperature: 0.1, jsonMode: true }
+  );
+
+  if (aiResult?.parsed) {
+    const rawList = Array.isArray(aiResult.parsed)
+      ? aiResult.parsed
+      : aiResult.parsed.transactions;
+    extractedTransactions = normalizeTransactions(rawList);
+  }
+
+  // Fallback to regex parser if AI waterfall returned nothing or keys are missing
+  if (extractedTransactions.length === 0) {
+    extractedTransactions = parseStatementWithRegex(rawText);
+  }
+
+  const summary = buildSummary(extractedTransactions);
+
+  return {
+    extractedTransactions,
+    summary,
+  };
+}
+
+module.exports = {
+  parseBankStatementPdf,
+  parseStatementWithRegex,
+  buildSummary,
+};

@@ -1,0 +1,744 @@
+import * as Speech from 'expo-speech';
+import {
+  CheckCircle2,
+  History,
+  Mic,
+  Plus,
+  Send,
+  Trash2,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { NemoMascot } from '../../components/nemo/NemoMascot';
+import { Badge, Card, triggerHaptic } from '../../components/ui/Primitives';
+import { Palette, Radii, Spacing, Typography } from '../../constants/theme';
+import { useAuth } from '../../context/AuthContext';
+import { useTheme } from '../../context/ThemeContext';
+import { api, ApiError } from '../../services/api';
+import type {
+  NemoConversation,
+  NemoExpression,
+  NemoMessage,
+} from '../../types/api';
+
+const QUICK_PROMPTS = [
+  'How am I doing this month?',
+  'Log $18 lunch at Sweetgreen',
+  'Set Food budget to $600',
+  'Where can I save $200/mo?',
+];
+
+export default function NemoCompanionScreen() {
+  const { colors } = useTheme();
+  const { bumpDashboard } = useAuth();
+
+  const [conversations, setConversations] = useState<NemoConversation[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | undefined>(
+    undefined
+  );
+  const [messages, setMessages] = useState<NemoMessage[]>([]);
+  const [expression, setExpression] = useState<NemoExpression>('happy');
+  const [input, setInput] = useState('');
+  const [sending, setSending] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [voiceOutput, setVoiceOutput] = useState(false);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const listRef = useRef<FlatList<NemoMessage>>(null);
+
+  const loadConversations = useCallback(async () => {
+    setLoadingHistory(true);
+    try {
+      const res = await api.getConversations();
+      const convs = res.conversations || [];
+      setConversations(convs);
+      if (convs.length > 0 && !activeConversationId) {
+        const latest = convs[0];
+        setActiveConversationId(latest.id);
+        const detail = await api.getConversation(latest.id);
+        setMessages(detail.messages || []);
+      }
+    } catch {
+      // Fresh state if no conversations yet
+    } finally {
+      setLoadingHistory(false);
+    }
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    loadConversations();
+    return () => {
+      Speech.stop();
+    };
+  }, [loadConversations]);
+
+  const speakText = (text: string) => {
+    if (!voiceOutput) return;
+    Speech.stop();
+    setIsSpeaking(true);
+    Speech.speak(text, {
+      rate: 1.0,
+      onDone: () => setIsSpeaking(false),
+      onStopped: () => setIsSpeaking(false),
+      onError: () => setIsSpeaking(false),
+    });
+  };
+
+  const handleSelectConversation = async (id: string) => {
+    setHistoryOpen(false);
+    setActiveConversationId(id);
+    setLoadingHistory(true);
+    try {
+      const detail = await api.getConversation(id);
+      setMessages(detail.messages || []);
+      setExpression('idle');
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Failed to load chat.');
+    } finally {
+      setLoadingHistory(false);
+    }
+  };
+
+  const handleNewConversation = async () => {
+    triggerHaptic('light');
+    setHistoryOpen(false);
+    setActiveConversationId(undefined);
+    setMessages([]);
+    setExpression('happy');
+    setError(null);
+  };
+
+  const handleDeleteConversation = async (id: string) => {
+    triggerHaptic('medium');
+    try {
+      await api.deleteConversation(id);
+      setConversations((prev) => prev.filter((c) => c.id !== id));
+      if (activeConversationId === id) {
+        setActiveConversationId(undefined);
+        setMessages([]);
+      }
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not delete chat.');
+    }
+  };
+
+  const handleSend = async (overrideText?: string) => {
+    const text = (overrideText ?? input).trim();
+    if (!text || sending) return;
+    setError(null);
+    if (!overrideText) setInput('');
+    triggerHaptic('light');
+
+    const tempUserMsg: NemoMessage = {
+      id: `local-${Date.now()}`,
+      role: 'user',
+      content: text,
+      createdAt: new Date().toISOString(),
+    };
+
+    setMessages((prev) => [...prev, tempUserMsg]);
+    setSending(true);
+    setExpression('thinking');
+
+    try {
+      const res = await api.chatWithNemo({
+        conversationId: activeConversationId,
+        message: text,
+        voiceMode: voiceOutput,
+      });
+
+      if (res.conversationId && res.conversationId !== activeConversationId) {
+        setActiveConversationId(res.conversationId);
+        api
+          .getConversations()
+          .then((r) => setConversations(r.conversations || []))
+          .catch(() => {});
+      }
+
+      const botMsg: NemoMessage = {
+        id: `nemo-${Date.now()}`,
+        role: 'assistant',
+        content: res.reply,
+        expression: res.expression,
+        actionTaken: res.actionTaken,
+        createdAt: new Date().toISOString(),
+      };
+
+      setMessages((prev) => [...prev, botMsg]);
+      setExpression(res.expression || 'happy');
+
+      if (res.updatedDashboard || res.actionTaken) {
+        bumpDashboard();
+        triggerHaptic('success');
+      }
+
+      if (voiceOutput && res.reply) {
+        speakText(res.reply);
+      }
+    } catch (err) {
+      setExpression('concerned');
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Nemo could not reach the server. Please try again.'
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleToggleMic = () => {
+    triggerHaptic('medium');
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const SpeechRec =
+        (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
+          .SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition?: new () => unknown })
+          .webkitSpeechRecognition;
+      if (SpeechRec && !isListening) {
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const rec = new (SpeechRec as any)();
+          rec.lang = 'en-US';
+          rec.interimResults = true;
+          setIsListening(true);
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          rec.onresult = (event: any) => {
+            const text = Array.from(event.results)
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              .map((r: any) => r[0]?.transcript || '')
+              .join(' ');
+            setInput(text);
+          };
+          rec.onend = () => setIsListening(false);
+          rec.onerror = () => setIsListening(false);
+          rec.start();
+          return;
+        } catch {
+          // fallback
+        }
+      }
+    }
+    setIsListening((prev) => !prev);
+  };
+
+  return (
+    <SafeAreaView
+      edges={['top']}
+      style={[styles.safe, { backgroundColor: colors.background }]}>
+      {/* Header */}
+      <View
+        style={[
+          styles.header,
+          { borderBottomColor: colors.borderSubtle, borderBottomWidth: 1 },
+        ]}>
+        <View style={styles.headerLeft}>
+          <NemoMascot
+            expression={expression}
+            size={48}
+            speaking={isSpeaking || sending}
+          />
+          <View>
+            <Text style={[Typography.title3, { color: colors.text }]}>Nemo AI</Text>
+            <Text style={[Typography.micro, { color: colors.primary }]}>
+              {sending
+                ? 'THINKING...'
+                : isSpeaking
+                  ? 'SPEAKING...'
+                  : expression.toUpperCase()}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => {
+              const next = !voiceOutput;
+              setVoiceOutput(next);
+              if (!next) {
+                Speech.stop();
+                setIsSpeaking(false);
+              }
+            }}
+            style={[
+              styles.iconBtn,
+              {
+                backgroundColor: voiceOutput ? colors.primarySoft : colors.surface,
+                borderColor: voiceOutput ? colors.primary : colors.border,
+              },
+            ]}>
+            {voiceOutput ? (
+              <Volume2 size={18} color={colors.primary} />
+            ) : (
+              <VolumeX size={18} color={colors.textMuted} />
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={handleNewConversation}
+            style={[
+              styles.iconBtn,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}>
+            <Plus size={18} color={colors.text} />
+          </Pressable>
+
+          <Pressable
+            onPress={() => setHistoryOpen(true)}
+            style={[
+              styles.iconBtn,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}>
+            <History size={18} color={colors.text} />
+          </Pressable>
+        </View>
+      </View>
+
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
+        {messages.length === 0 && !loadingHistory ? (
+          <View style={styles.emptyState}>
+            <NemoMascot expression="happy" size={120} />
+            <Text
+              style={[
+                Typography.title2,
+                { color: colors.text, marginTop: Spacing.lg, textAlign: 'center' },
+              ]}>
+              Ask Nemo anything
+            </Text>
+            <Text
+              style={[
+                Typography.body,
+                {
+                  color: colors.textMuted,
+                  textAlign: 'center',
+                  maxWidth: 300,
+                  marginTop: 6,
+                },
+              ]}>
+              Log expenses, adjust budgets, analyze subscriptions, or ask for a savings plan.
+            </Text>
+
+            <View style={styles.promptGrid}>
+              {QUICK_PROMPTS.map((q) => (
+                <Pressable
+                  key={q}
+                  onPress={() => handleSend(q)}
+                  style={[
+                    styles.promptChip,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}>
+                  <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                    {q}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : (
+          <FlatList
+            ref={listRef}
+            data={messages}
+            keyExtractor={(item) => item.id}
+            contentContainerStyle={styles.messageList}
+            onContentSizeChange={() =>
+              listRef.current?.scrollToEnd({ animated: true })
+            }
+            renderItem={({ item }) => {
+              const isUser = item.role === 'user';
+              return (
+                <View
+                  style={[
+                    styles.msgWrap,
+                    isUser ? styles.msgRight : styles.msgLeft,
+                  ]}>
+                  <View
+                    style={[
+                      styles.bubble,
+                      isUser
+                        ? {
+                            backgroundColor: colors.primary,
+                            borderBottomRightRadius: 4,
+                          }
+                        : {
+                            backgroundColor: colors.surface,
+                            borderColor: colors.border,
+                            borderWidth: 1,
+                            borderBottomLeftRadius: 4,
+                          },
+                    ]}>
+                    <Text
+                      style={[
+                        Typography.body,
+                        { color: isUser ? Palette.navy950 : colors.text },
+                      ]}>
+                      {item.content}
+                    </Text>
+                  </View>
+
+                  {item.actionTaken ? (
+                    <Card
+                      style={[
+                        styles.actionCard,
+                        {
+                          backgroundColor: colors.primarySoft,
+                          borderColor: colors.primary,
+                        },
+                      ]}>
+                      <View style={styles.actionHeader}>
+                        <CheckCircle2 size={15} color={colors.primary} />
+                        <Badge
+                          label={`ACTION: ${item.actionTaken.type.toUpperCase()}`}
+                          tone="primary"
+                        />
+                      </View>
+                      <Text style={[Typography.caption, { color: colors.text }]}>
+                        {item.actionTaken.summary}
+                      </Text>
+                    </Card>
+                  ) : null}
+                </View>
+              );
+            }}
+          />
+        )}
+
+        {error ? (
+          <View
+            style={[
+              styles.errorBanner,
+              { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
+            ]}>
+            <Text style={[Typography.caption, { color: colors.danger }]}>
+              {error}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Input Bar */}
+        <View
+          style={[
+            styles.inputBar,
+            { backgroundColor: colors.surface, borderTopColor: colors.border },
+          ]}>
+          <Pressable
+            onPress={handleToggleMic}
+            style={[
+              styles.micCircle,
+              {
+                backgroundColor: isListening
+                  ? colors.danger
+                  : colors.surfaceHighlight,
+              },
+            ]}>
+            <Mic
+              size={18}
+              color={isListening ? Palette.white : colors.textSecondary}
+            />
+          </Pressable>
+
+          <TextInput
+            value={input}
+            onChangeText={setInput}
+            placeholder={isListening ? 'Listening...' : 'Message Nemo...'}
+            placeholderTextColor={colors.textMuted}
+            style={[
+              styles.textInput,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.border,
+                color: colors.text,
+              },
+            ]}
+            multiline
+            onSubmitEditing={() => handleSend()}
+          />
+
+          <Pressable
+            onPress={() => handleSend()}
+            disabled={!input.trim() || sending}
+            style={[
+              styles.sendBtn,
+              {
+                backgroundColor:
+                  input.trim() && !sending
+                    ? colors.primary
+                    : colors.surfaceHighlight,
+              },
+            ]}>
+            {sending ? (
+              <ActivityIndicator size="small" color={Palette.navy950} />
+            ) : (
+              <Send
+                size={17}
+                color={
+                  input.trim() ? Palette.navy950 : colors.textMuted
+                }
+              />
+            )}
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+
+      {/* Conversation History Drawer Modal */}
+      <Modal
+        visible={historyOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setHistoryOpen(false)}>
+        <View style={styles.drawerBackdrop}>
+          <View
+            style={[
+              styles.drawerSheet,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}>
+            <View style={styles.drawerHeader}>
+              <Text style={[Typography.title2, { color: colors.text }]}>
+                Conversations
+              </Text>
+              <Pressable onPress={() => setHistoryOpen(false)}>
+                <X size={20} color={colors.textMuted} />
+              </Pressable>
+            </View>
+
+            <Pressable
+              onPress={handleNewConversation}
+              style={[
+                styles.newChatBtn,
+                { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+              ]}>
+              <Plus size={16} color={colors.primary} />
+              <Text style={[Typography.bodyMedium, { color: colors.primary }]}>
+                New Conversation
+              </Text>
+            </Pressable>
+
+            <FlatList
+              data={conversations}
+              keyExtractor={(c) => c.id}
+              contentContainerStyle={{ gap: Spacing.sm, paddingBottom: 24 }}
+              ListEmptyComponent={
+                <Text
+                  style={[
+                    Typography.caption,
+                    { color: colors.textMuted, textAlign: 'center', marginTop: 24 },
+                  ]}>
+                  No past conversations yet.
+                </Text>
+              }
+              renderItem={({ item }) => {
+                const active = item.id === activeConversationId;
+                return (
+                  <Pressable
+                    onPress={() => handleSelectConversation(item.id)}
+                    style={[
+                      styles.convItem,
+                      {
+                        backgroundColor: active
+                          ? colors.surfaceHighlight
+                          : colors.surfaceSubtle,
+                        borderColor: active ? colors.primary : colors.border,
+                      },
+                    ]}>
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        numberOfLines={1}
+                        style={[Typography.bodyMedium, { color: colors.text }]}>
+                        {item.title || 'Financial Chat'}
+                      </Text>
+                      {item.lastMessage ? (
+                        <Text
+                          numberOfLines={1}
+                          style={[Typography.micro, { color: colors.textMuted }]}>
+                          {item.lastMessage}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Pressable
+                      onPress={() => handleDeleteConversation(item.id)}
+                      hitSlop={10}>
+                      <Trash2 size={16} color={colors.danger} />
+                    </Pressable>
+                  </Pressable>
+                );
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  safe: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.xl,
+    paddingVertical: Spacing.sm,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.xl,
+  },
+  promptGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: Spacing.xl,
+  },
+  promptChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+  },
+  messageList: {
+    padding: Spacing.xl,
+    gap: Spacing.md,
+  },
+  msgWrap: {
+    maxWidth: '86%',
+    gap: 6,
+  },
+  msgLeft: {
+    alignSelf: 'flex-start',
+  },
+  msgRight: {
+    alignSelf: 'flex-end',
+  },
+  bubble: {
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderRadius: Radii.xl,
+  },
+  actionCard: {
+    gap: 6,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+  },
+  actionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  errorBanner: {
+    marginHorizontal: Spacing.xl,
+    marginBottom: Spacing.sm,
+    padding: Spacing.sm,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+  },
+  inputBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderTopWidth: 1,
+  },
+  micCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textInput: {
+    flex: 1,
+    minHeight: 42,
+    maxHeight: 110,
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 10,
+    fontSize: 15,
+  },
+  sendBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  drawerBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'flex-end',
+  },
+  drawerSheet: {
+    height: '72%',
+    borderTopLeftRadius: Radii.xxl,
+    borderTopRightRadius: Radii.xxl,
+    borderWidth: 1,
+    padding: Spacing.xl,
+    gap: Spacing.md,
+  },
+  drawerHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  newChatBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+  },
+  convItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    padding: Spacing.md,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+  },
+});

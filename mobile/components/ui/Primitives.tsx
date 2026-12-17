@@ -1,0 +1,255 @@
+import { LinearGradient } from 'expo-linear-gradient';
+import * as Haptics from 'expo-haptics';
+import React from 'react';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
+
+import { Palette, Radii, Spacing, Typography } from '../../constants/theme';
+import { useTheme } from '../../context/ThemeContext';
+
+export function triggerHaptic(type: 'light' | 'medium' | 'success' = 'light') {
+  if (Platform.OS === 'web') return;
+  if (type === 'success') {
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+  } else if (type === 'medium') {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+  } else {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+  }
+}
+
+export function Card({
+  children,
+  style,
+  padded = true,
+}: {
+  children: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+  padded?: boolean;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
+          padding: padded ? Spacing.lg : 0,
+        },
+        style,
+      ]}>
+      {children}
+    </View>
+  );
+}
+
+export function PrimaryButton({
+  label,
+  onPress,
+  loading = false,
+  disabled = false,
+  variant = 'primary',
+  icon,
+  style,
+}: {
+  label: string;
+  onPress: () => void;
+  loading?: boolean;
+  disabled?: boolean;
+  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
+  icon?: React.ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const { colors } = useTheme();
+  const isDisabled = disabled || loading;
+
+  const handlePress = () => {
+    if (isDisabled) return;
+    triggerHaptic('light');
+    onPress();
+  };
+
+  if (variant === 'primary') {
+    return (
+      <Pressable
+        onPress={handlePress}
+        disabled={isDisabled}
+        style={({ pressed }) => [
+          styles.btnWrapper,
+          { opacity: isDisabled ? 0.55 : pressed ? 0.88 : 1 },
+          style,
+        ]}>
+        <LinearGradient
+          colors={[Palette.emerald500, Palette.cyan500]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.btnGradient}>
+          {loading ? (
+            <ActivityIndicator color={Palette.navy950} size="small" />
+          ) : (
+            <View style={styles.btnContent}>
+              {icon}
+              <Text style={[styles.btnText, { color: Palette.navy950 }]}>{label}</Text>
+            </View>
+          )}
+        </LinearGradient>
+      </Pressable>
+    );
+  }
+
+  const bg =
+    variant === 'secondary'
+      ? colors.surfaceHighlight
+      : variant === 'danger'
+        ? colors.dangerSoft
+        : 'transparent';
+  const borderColor =
+    variant === 'outline'
+      ? colors.border
+      : variant === 'danger'
+        ? colors.danger
+        : 'transparent';
+  const textColor =
+    variant === 'danger'
+      ? colors.danger
+      : variant === 'ghost'
+        ? colors.textSecondary
+        : colors.text;
+
+  return (
+    <Pressable
+      onPress={handlePress}
+      disabled={isDisabled}
+      style={({ pressed }) => [
+        styles.btnOutline,
+        {
+          backgroundColor: bg,
+          borderColor,
+          borderWidth: variant === 'outline' || variant === 'danger' ? 1 : 0,
+          opacity: isDisabled ? 0.55 : pressed ? 0.78 : 1,
+        },
+        style,
+      ]}>
+      {loading ? (
+        <ActivityIndicator color={textColor} size="small" />
+      ) : (
+        <View style={styles.btnContent}>
+          {icon}
+          <Text style={[styles.btnText, { color: textColor }]}>{label}</Text>
+        </View>
+      )}
+    </Pressable>
+  );
+}
+
+export function ProgressBar({
+  progress,
+  color,
+  height = 8,
+  backgroundColor,
+}: {
+  progress: number;
+  color?: string;
+  height?: number;
+  backgroundColor?: string;
+}) {
+  const { colors } = useTheme();
+  const clamped = Math.min(100, Math.max(0, progress));
+  return (
+    <View
+      style={[
+        styles.progressTrack,
+        {
+          height,
+          backgroundColor: backgroundColor || colors.surfaceHighlight,
+          borderRadius: height / 2,
+        },
+      ]}>
+      <View
+        style={{
+          width: `${clamped}%`,
+          height: '100%',
+          backgroundColor: color || colors.primary,
+          borderRadius: height / 2,
+        }}
+      />
+    </View>
+  );
+}
+
+export function Badge({
+  label,
+  tone = 'info',
+}: {
+  label: string;
+  tone?: 'primary' | 'secondary' | 'warning' | 'danger' | 'info';
+}) {
+  const { colors } = useTheme();
+  const map = {
+    primary: { bg: colors.primarySoft, fg: colors.primary },
+    secondary: { bg: colors.secondarySoft, fg: colors.secondary },
+    warning: { bg: colors.warningSoft, fg: colors.warning },
+    danger: { bg: colors.dangerSoft, fg: colors.danger },
+    info: { bg: colors.surfaceHighlight, fg: colors.textSecondary },
+  }[tone];
+
+  return (
+    <View style={[styles.badge, { backgroundColor: map.bg }]}>
+      <Text style={[Typography.micro, { color: map.fg }]}>{label}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+  },
+  btnWrapper: {
+    borderRadius: Radii.lg,
+    overflow: 'hidden',
+  },
+  btnGradient: {
+    paddingVertical: 14,
+    paddingHorizontal: Spacing.xl,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnOutline: {
+    paddingVertical: 13,
+    paddingHorizontal: Spacing.xl,
+    borderRadius: Radii.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  btnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  btnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 0.1,
+  },
+  progressTrack: {
+    width: '100%',
+    overflow: 'hidden',
+  },
+  badge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radii.pill,
+    alignSelf: 'flex-start',
+  },
+});

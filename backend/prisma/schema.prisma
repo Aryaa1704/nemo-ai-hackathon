@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                 String            @id @default(cuid())
+  name               String
+  email              String            @unique
+  passwordHash       String
+  ageRange           String?
+  employmentStatus   String?
+  occupation         String?
+  onboardingComplete Boolean           @default(false)
+  isDemo             Boolean           @default(false)
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  financialProfile   FinancialProfile?
+  transactions       Transaction[]
+  budgets            Budget[]
+  savingsGoals       SavingsGoal[]
+  conversations      Conversation[]
+  notificationPref   NotificationPref?
+}
+
+model FinancialProfile {
+  id                       String   @id @default(cuid())
+  userId                   String   @unique
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  monthlyIncome            Float    @default(0)
+  primarySource            String?
+  additionalSources        String?
+  payFrequency             String?
+  currentSavings           Float    @default(0)
+  existingDebt             Float    @default(0)
+  monthlyDebtPayment       Float    @default(0)
+  goals                    String?
+  challenges               String?
+  monthlyExpensesBreakdown String?
+  isEstimated              Boolean  @default(true)
+  updatedAt                DateTime @updatedAt
+}
+
+model Transaction {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String
+  amount      Float
+  category    String
+  description String
+  date        DateTime @default(now())
+  isRecurring Boolean  @default(false)
+  frequency   String?
+  source      String   @default("manual")
+  createdAt   DateTime @default(now())
+
+  @@index([userId, date])
+  @@index([userId, category])
+}
+
+model Budget {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category     String
+  monthlyLimit Float
+  monthYear    String   @default("default")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([userId, category, monthYear])
+}
+
+model SavingsGoal {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title         String
+  targetAmount  Float
+  currentAmount Float     @default(0)
+  targetDate    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Conversation {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String    @default("New Chat")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  messages  Message[]
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String
+  content        String
+  expression     String?
+  actionTaken    String?
+  createdAt      DateTime     @default(now())
+}
+
+model NotificationPref {
+  id                  String   @id @default(cuid())
+  userId              String   @unique
+  user                User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  budgetAlerts        Boolean  @default(true)
+  goalReminders       Boolean  @default(true)
+  spendingLimitAlerts Boolean  @default(true)
+  monthlySummary      Boolean  @default(true)
+  updatedAt           DateTime @updatedAt
+}
