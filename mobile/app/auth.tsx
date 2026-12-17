@@ -260,12 +260,13 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   scroll: {
     padding: Spacing.xl,
+    paddingTop: Spacing.xxl,
     paddingBottom: Spacing.xxxl,
     gap: Spacing.lg,
   },
   header: {
     alignItems: 'center',
-    marginTop: Spacing.sm,
+    marginTop: Spacing.md,
   },
   demoCard: {
     borderWidth: 1,
