@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  FadeIn,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -59,7 +58,7 @@ export default function SplashIndexScreen() {
     <LinearGradient
       colors={[Palette.navy950, Palette.navy900, '#0E1A30']}
       style={styles.container}>
-      <Animated.View entering={FadeIn.duration(500)} style={[styles.center, animStyle]}>
+      <Animated.View style={[styles.center, animStyle]}>
         <NemoMascot expression="happy" size={148} />
         <Text style={[Typography.hero, { color: Palette.slate50, marginTop: Spacing.xl }]}>
           Nemo AI
