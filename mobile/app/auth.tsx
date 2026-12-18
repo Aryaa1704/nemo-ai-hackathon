@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Lock, Mail, Sparkles, User as UserIcon, Zap } from 'lucide-react-native';
+import { Lock, Mail, User as UserIcon, Zap } from 'lucide-react-native';
 import React, { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NemoMascot } from '../components/nemo/NemoMascot';
 import { Card, PrimaryButton, triggerHaptic } from '../components/ui/Primitives';
-import { Palette, Radii, Spacing, Typography } from '../constants/theme';
+import { Radii, Spacing, Typography } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { ApiError } from '../services/api';
@@ -113,44 +113,6 @@ export default function AuthScreen() {
             </Text>
           </View>
 
-          {/* 1-Tap Demo Account Card */}
-          <Card
-            style={[
-              styles.demoCard,
-              {
-                backgroundColor: colors.primarySoft,
-                borderColor: colors.primary,
-              },
-            ]}>
-            <View style={styles.demoHeader}>
-              <View style={styles.demoTitleRow}>
-                <Zap size={18} color={colors.primary} />
-                <Text style={[Typography.title3, { color: colors.text }]}>
-                  Instant Demo Account
-                </Text>
-              </View>
-              <Sparkles size={16} color={colors.primary} />
-            </View>
-            <Text style={[Typography.caption, { color: colors.textSecondary, marginBottom: Spacing.md }]}>
-              Explore Nemo AI immediately with pre-loaded budgets, transactions, goals, and AI insights.
-            </Text>
-            <PrimaryButton
-              label="Try Demo Account"
-              onPress={handleDemo}
-              loading={demoLoading}
-              disabled={loading}
-              icon={<Zap size={17} color={Palette.navy950} />}
-            />
-          </Card>
-
-          <View style={styles.dividerRow}>
-            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-            <Text style={[Typography.micro, { color: colors.textMuted }]}>
-              OR CONTINUE WITH EMAIL
-            </Text>
-            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
-          </View>
-
           {/* Segmented Switch */}
           <View style={[styles.segment, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
             {(['login', 'register'] as const).map((tab) => {
@@ -169,7 +131,7 @@ export default function AuthScreen() {
                   <Text
                     style={[
                       Typography.bodyMedium,
-                      { color: active ? colors.text : colors.textMuted },
+                      { color: active ? colors.text : colors.textSecondary },
                     ]}>
                     {tab === 'login' ? 'Sign In' : 'Sign Up'}
                   </Text>
@@ -185,12 +147,12 @@ export default function AuthScreen() {
                   Full Name
                 </Text>
                 <View style={[styles.inputBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
-                  <UserIcon size={18} color={colors.textMuted} />
+                  <UserIcon size={18} color={colors.textSecondary} />
                   <TextInput
                     value={name}
                     onChangeText={setName}
                     placeholder="Alex Rivera"
-                    placeholderTextColor={colors.textMuted}
+                    placeholderTextColor={colors.textSecondary}
                     style={[styles.input, { color: colors.text }]}
                     autoCapitalize="words"
                   />
@@ -203,12 +165,12 @@ export default function AuthScreen() {
                 Email Address
               </Text>
               <View style={[styles.inputBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
-                <Mail size={18} color={colors.textMuted} />
+                <Mail size={18} color={colors.textSecondary} />
                 <TextInput
                   value={email}
                   onChangeText={setEmail}
                   placeholder="you@example.com"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={colors.textSecondary}
                   style={[styles.input, { color: colors.text }]}
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -222,12 +184,12 @@ export default function AuthScreen() {
                 Password
               </Text>
               <View style={[styles.inputBox, { backgroundColor: colors.surfaceSubtle, borderColor: colors.border }]}>
-                <Lock size={18} color={colors.textMuted} />
+                <Lock size={18} color={colors.textSecondary} />
                 <TextInput
                   value={password}
                   onChangeText={setPassword}
                   placeholder="••••••••"
-                  placeholderTextColor={colors.textMuted}
+                  placeholderTextColor={colors.textSecondary}
                   style={[styles.input, { color: colors.text }]}
                   secureTextEntry
                 />
@@ -245,10 +207,32 @@ export default function AuthScreen() {
               onPress={handleSubmit}
               loading={loading}
               disabled={demoLoading}
-              variant="secondary"
+              variant="primary"
               style={{ marginTop: Spacing.xs }}
             />
           </Card>
+
+          <View style={styles.dividerRow}>
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+            <Text style={[Typography.micro, { color: colors.textMuted }]}>
+              OR EXPLORE FIRST
+            </Text>
+            <View style={[styles.dividerLine, { backgroundColor: colors.border }]} />
+          </View>
+
+          <View style={styles.demoSection}>
+            <PrimaryButton
+              label="Try Demo Account"
+              onPress={handleDemo}
+              loading={demoLoading}
+              disabled={loading}
+              variant="outline"
+              icon={<Zap size={16} color={colors.textSecondary} />}
+            />
+            <Text style={[Typography.caption, styles.demoHint, { color: colors.textMuted }]}>
+              Pre-loaded budgets, transactions, goals, and AI insights.
+            </Text>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -261,26 +245,18 @@ const styles = StyleSheet.create({
   scroll: {
     padding: Spacing.xl,
     paddingTop: Spacing.xxl,
-    paddingBottom: Spacing.xxxl,
+    paddingBottom: 48,
     gap: Spacing.lg,
   },
   header: {
     alignItems: 'center',
     marginTop: Spacing.md,
   },
-  demoCard: {
-    borderWidth: 1,
+  demoSection: {
+    gap: Spacing.sm,
   },
-  demoHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.xs,
-  },
-  demoTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  demoHint: {
+    textAlign: 'center',
   },
   dividerRow: {
     flexDirection: 'row',

@@ -422,37 +422,39 @@ function ReanimatedNemoMascot({
             <Image
               source={imageSource}
               style={{ width: size, height: size }}
-              resizeMode="cover"
+              resizeMode="contain"
               accessibilityLabel={`Nemo mascot feeling ${expression}`}
             />
           </View>
 
-          <View
-            style={[
-              styles.badge,
-              {
-                minWidth: badgeSize,
-                height: badgeSize,
-                borderRadius: badgeSize / 2,
-                backgroundColor: theme.badgeBg,
-                borderColor: theme.badgeBorder,
-                bottom: Math.max(0, size * 0.02),
-                right: Math.max(0, size * 0.02),
-              },
-            ]}
-          >
-            <Text
+          {size >= 48 && (
+            <View
               style={[
-                styles.badgeText,
+                styles.badge,
                 {
-                  color: theme.badgeTextColor,
-                  fontSize: Math.max(11, Math.round(badgeSize * 0.48)),
+                  minWidth: badgeSize,
+                  height: badgeSize,
+                  borderRadius: badgeSize / 2,
+                  backgroundColor: theme.badgeBg,
+                  borderColor: theme.badgeBorder,
+                  bottom: Math.max(0, size * 0.02),
+                  right: Math.max(0, size * 0.02),
                 },
               ]}
             >
-              {theme.badgeLabel}
-            </Text>
-          </View>
+              <Text
+                style={[
+                  styles.badgeText,
+                  {
+                    color: theme.badgeTextColor,
+                    fontSize: Math.max(11, Math.round(badgeSize * 0.48)),
+                  },
+                ]}
+              >
+                {theme.badgeLabel}
+              </Text>
+            </View>
+          )}
 
           {speaking && (
             <View
@@ -706,37 +708,39 @@ function FallbackNemoMascot({
             <Image
               source={imageSource}
               style={{ width: size, height: size }}
-              resizeMode="cover"
+              resizeMode="contain"
               accessibilityLabel={`Nemo mascot feeling ${expression}`}
             />
           </View>
 
-          <View
-            style={[
-              styles.badge,
-              {
-                minWidth: badgeSize,
-                height: badgeSize,
-                borderRadius: badgeSize / 2,
-                backgroundColor: theme.badgeBg,
-                borderColor: theme.badgeBorder,
-                bottom: Math.max(0, size * 0.02),
-                right: Math.max(0, size * 0.02),
-              },
-            ]}
-          >
-            <Text
+          {size >= 48 && (
+            <View
               style={[
-                styles.badgeText,
+                styles.badge,
                 {
-                  color: theme.badgeTextColor,
-                  fontSize: Math.max(11, Math.round(badgeSize * 0.48)),
+                  minWidth: badgeSize,
+                  height: badgeSize,
+                  borderRadius: badgeSize / 2,
+                  backgroundColor: theme.badgeBg,
+                  borderColor: theme.badgeBorder,
+                  bottom: Math.max(0, size * 0.02),
+                  right: Math.max(0, size * 0.02),
                 },
               ]}
             >
-              {theme.badgeLabel}
-            </Text>
-          </View>
+              <Text
+                style={[
+                  styles.badgeText,
+                  {
+                    color: theme.badgeTextColor,
+                    fontSize: Math.max(11, Math.round(badgeSize * 0.48)),
+                  },
+                ]}
+              >
+                {theme.badgeLabel}
+              </Text>
+            </View>
+          )}
 
           {speaking && (
             <View style={[styles.waveformPill, { borderColor: theme.badgeBorder }]}>
@@ -847,8 +851,8 @@ const styles = StyleSheet.create({
   },
   avatarFrame: {
     overflow: 'hidden',
-    borderWidth: 2.5,
-    backgroundColor: '#FFF9F3',
+    borderWidth: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
     shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.12,

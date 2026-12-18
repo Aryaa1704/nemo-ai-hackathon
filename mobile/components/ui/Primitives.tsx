@@ -1,4 +1,3 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -15,7 +14,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 
-import { Palette, Radii, Spacing, Typography } from '../../constants/theme';
+import { Radii, Spacing, Typography } from '../../constants/theme';
 import { useTheme } from '../../context/ThemeContext';
 
 export function triggerHaptic(type: 'light' | 'medium' | 'success' = 'light') {
@@ -62,6 +61,7 @@ export function PrimaryButton({
   disabled = false,
   variant = 'primary',
   icon,
+  iconPosition = 'left',
   style,
 }: {
   label: string;
@@ -70,6 +70,7 @@ export function PrimaryButton({
   disabled?: boolean;
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
   icon?: React.ReactNode;
+  iconPosition?: 'left' | 'right';
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
@@ -102,6 +103,8 @@ export function PrimaryButton({
   };
 
   if (variant === 'primary') {
+    const primaryBg = colors.mode === 'dark' ? '#FAFAFA' : '#09090B';
+    const primaryFg = colors.mode === 'dark' ? '#09090B' : '#FFFFFF';
     return (
       <Animated.View style={[{ transform: [{ scale }] }, style]}>
         <Pressable
@@ -110,23 +113,21 @@ export function PrimaryButton({
           onPressOut={handlePressOut}
           disabled={isDisabled}
           style={({ pressed }) => [
-            styles.btnWrapper,
-            { opacity: isDisabled ? 0.55 : pressed ? 0.92 : 1 },
+            styles.btnPrimary,
+            {
+              backgroundColor: primaryBg,
+              opacity: isDisabled ? 0.55 : pressed ? 0.88 : 1,
+            },
           ]}>
-          <LinearGradient
-            colors={[Palette.emerald500, Palette.cyan500]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.btnGradient}>
-            {loading ? (
-              <ActivityIndicator color={Palette.navy950} size="small" />
-            ) : (
-              <View style={styles.btnContent}>
-                {icon}
-                <Text style={[styles.btnText, { color: Palette.navy950 }]}>{label}</Text>
-              </View>
-            )}
-          </LinearGradient>
+          {loading ? (
+            <ActivityIndicator color={primaryFg} size="small" />
+          ) : (
+            <View style={styles.btnContent}>
+              {iconPosition === 'left' && icon}
+              <Text style={[styles.btnText, { color: primaryFg }]}>{label}</Text>
+              {iconPosition === 'right' && icon}
+            </View>
+          )}
         </Pressable>
       </Animated.View>
     );
@@ -171,8 +172,9 @@ export function PrimaryButton({
           <ActivityIndicator color={textColor} size="small" />
         ) : (
           <View style={styles.btnContent}>
-            {icon}
+            {iconPosition === 'left' && icon}
             <Text style={[styles.btnText, { color: textColor }]}>{label}</Text>
+            {iconPosition === 'right' && icon}
           </View>
         )}
       </Pressable>
@@ -352,13 +354,10 @@ const styles = StyleSheet.create({
     borderRadius: Radii.xl,
     borderWidth: 1,
   },
-  btnWrapper: {
-    borderRadius: Radii.lg,
-    overflow: 'hidden',
-  },
-  btnGradient: {
+  btnPrimary: {
     paddingVertical: 14,
     paddingHorizontal: Spacing.xl,
+    borderRadius: Radii.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },

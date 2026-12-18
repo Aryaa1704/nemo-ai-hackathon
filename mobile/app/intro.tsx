@@ -1,9 +1,7 @@
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { ArrowRight, Sparkles } from 'lucide-react-native';
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NemoMascot } from '../components/nemo/NemoMascot';
@@ -65,48 +63,45 @@ export default function IntroScreen() {
   };
 
   return (
-    <LinearGradient
-      colors={[Palette.navy950, Palette.navy900, '#0E1A30']}
-      style={styles.flex}>
+    <View style={[styles.flex, { backgroundColor: colors.background }]}>
       <SafeAreaView style={styles.safe}>
         <View style={styles.topRow}>
           <View style={styles.brandRow}>
-            <Sparkles size={18} color={Palette.emerald400} />
-            <Text style={[Typography.title3, { color: Palette.slate50 }]}>Nemo AI</Text>
+            <Sparkles size={18} color={colors.primary} />
+            <Text style={[Typography.title3, { color: colors.text }]}>Nemo AI</Text>
           </View>
-          <Pressable onPress={() => router.replace('/auth')} hitSlop={12}>
-            <Text style={[Typography.bodyMedium, { color: Palette.slate400 }]}>Skip</Text>
-          </Pressable>
+          {!isLast ? (
+            <Pressable onPress={() => router.replace('/auth')} hitSlop={12}>
+              <Text style={[Typography.bodyMedium, { color: colors.textMuted }]}>Skip</Text>
+            </Pressable>
+          ) : (
+            <View />
+          )}
         </View>
 
-        <Animated.View
-          key={step}
-          entering={FadeInDown.duration(350)}
-          style={styles.slideBody}>
+        <View style={styles.slideBody}>
           <View style={styles.mascotWrap}>
             <NemoMascot expression={slide.expression} size={172} />
           </View>
 
           <View style={[styles.pill, { backgroundColor: colors.primarySoft }]}>
-            <Text style={[Typography.micro, { color: Palette.emerald400 }]}>
+            <Text style={[Typography.micro, { color: colors.primary }]}>
               {slide.badge}
             </Text>
           </View>
 
-          <Text style={[Typography.title1, styles.title, { color: Palette.slate50 }]}>
+          <Text style={[Typography.title1, styles.title, { color: colors.text }]}>
             {slide.title}
           </Text>
 
-          <Text style={[Typography.body, styles.subtitle, { color: Palette.slate300 }]}>
+          <Text style={[Typography.body, styles.subtitle, { color: colors.textSecondary }]}>
             {slide.subtitle}
           </Text>
 
-          <View style={[styles.highlightCard, { backgroundColor: 'rgba(16, 185, 129, 0.08)', borderColor: 'rgba(16, 185, 129, 0.25)' }]}>
-            <Text style={[Typography.caption, { color: Palette.emerald400, textAlign: 'center' }]}>
-              {slide.highlight}
-            </Text>
-          </View>
-        </Animated.View>
+          <Text style={[Typography.caption, styles.highlightText, { color: colors.textMuted }]}>
+            {slide.highlight}
+          </Text>
+        </View>
 
         <View style={styles.footer}>
           <View style={styles.dots}>
@@ -119,7 +114,7 @@ export default function IntroScreen() {
                   {
                     width: idx === step ? 28 : 8,
                     backgroundColor:
-                      idx === step ? Palette.emerald400 : Palette.navy600,
+                      idx === step ? colors.primary : colors.surfaceHighlight,
                   },
                 ]}
               />
@@ -129,11 +124,12 @@ export default function IntroScreen() {
           <PrimaryButton
             label={isLast ? 'Continue to Sign In' : 'Next'}
             onPress={handleNext}
-            icon={<ArrowRight size={18} color={Palette.navy950} />}
+            icon={<ArrowRight size={18} color={colors.mode === 'dark' ? '#09090B' : '#FFFFFF'} />}
+            iconPosition="right"
           />
         </View>
       </SafeAreaView>
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -180,12 +176,9 @@ const styles = StyleSheet.create({
     maxWidth: 340,
     marginBottom: Spacing.lg,
   },
-  highlightCard: {
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    borderRadius: Radii.lg,
-    borderWidth: 1,
-    maxWidth: 340,
+  highlightText: {
+    textAlign: 'center',
+    maxWidth: 320,
   },
   footer: {
     gap: Spacing.lg,

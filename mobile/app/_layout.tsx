@@ -1,4 +1,9 @@
-import { Stack } from 'expo-router';
+import {
+  DarkTheme,
+  DefaultTheme,
+  Stack,
+  ThemeProvider as NavigationThemeProvider,
+} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
@@ -21,26 +26,55 @@ function RootNavigator() {
   useEffect(() => {
     if (Platform.OS !== 'web') {
       SplashScreen.hideAsync().catch(() => {});
+    } else if (typeof document !== 'undefined') {
+      document.documentElement.style.backgroundColor = colors.background;
+      document.body.style.backgroundColor = colors.background;
     }
-  }, []);
+  }, [colors.background]);
+
+  const navTheme = isDark
+    ? {
+        ...DarkTheme,
+        colors: {
+          ...DarkTheme.colors,
+          background: colors.background,
+          card: colors.surface,
+          text: colors.text,
+          border: colors.border,
+          primary: colors.primary,
+        },
+      }
+    : {
+        ...DefaultTheme,
+        colors: {
+          ...DefaultTheme.colors,
+          background: colors.background,
+          card: colors.surface,
+          text: colors.text,
+          border: colors.border,
+          primary: colors.primary,
+        },
+      };
 
   const stackContent = (
-    <View style={{ flex: 1, width: '100%', height: '100%', backgroundColor: colors.background }}>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: colors.background },
-          animation: 'fade',
-        }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="intro" />
-        <Stack.Screen name="auth" />
-        <Stack.Screen name="onboarding" />
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
-      </Stack>
-    </View>
+    <NavigationThemeProvider value={navTheme}>
+      <View style={{ flex: 1, width: '100%', height: '100%', backgroundColor: colors.background }}>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.background },
+            animation: 'fade',
+          }}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="intro" />
+          <Stack.Screen name="auth" />
+          <Stack.Screen name="onboarding" />
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
+        </Stack>
+      </View>
+    </NavigationThemeProvider>
   );
 
   if (Platform.OS === 'web') {
@@ -50,18 +84,15 @@ function RootNavigator() {
           flex: 1,
           width: '100%',
           height: '100%',
-          backgroundColor: isDark ? '#050507' : '#F0EFEA',
+          backgroundColor: colors.background,
           alignItems: 'center',
         }}>
         <View
           style={{
             flex: 1,
             width: '100%',
-            maxWidth: 460,
+            maxWidth: 520,
             backgroundColor: colors.background,
-            borderLeftWidth: 1,
-            borderRightWidth: 1,
-            borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E5E5E5',
           }}>
           {stackContent}
         </View>
