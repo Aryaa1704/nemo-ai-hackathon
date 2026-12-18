@@ -144,7 +144,10 @@ router.post('/bank-statement', upload.single('file'), async (req, res) => {
     const parseFn =
       typeof pdfParser === 'function'
         ? pdfParser
-        : pdfParser.parseBankStatement || pdfParser.parsePdf || pdfParser.default;
+        : pdfParser.parseBankStatementPdf ||
+          pdfParser.parseBankStatement ||
+          pdfParser.parsePdf ||
+          pdfParser.default;
 
     if (typeof parseFn !== 'function') {
       return res.status(500).json({ error: 'PDF parser service has no parse function' });

@@ -263,6 +263,7 @@ Rules:
 
 module.exports = {
   parseBankStatementPdf,
+  parseBankStatement: parseBankStatementPdf,
   parseStatementWithRegex,
   buildSummary,
 };
