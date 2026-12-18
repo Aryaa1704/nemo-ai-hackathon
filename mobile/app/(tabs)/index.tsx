@@ -23,8 +23,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NemoMascot } from '../../components/nemo/NemoMascot';
 import {
+  AnimatedNumber,
   Badge,
   Card,
+  MotionFadeSlide,
   ProgressBar,
   triggerHaptic,
 } from '../../components/ui/Primitives';
@@ -145,115 +147,123 @@ export default function DashboardScreen() {
         ) : data ? (
           <>
             {/* Hero Balance Card */}
-            <LinearGradient
-              colors={
-                isDark
-                  ? ['#0F2438', '#0D1B2E', '#0B1526']
-                  : ['#0B1120', '#16233B', '#1B2E4B']
-              }
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.heroCard}>
-              <View style={styles.heroTopRow}>
-                <Text style={[Typography.caption, { color: Palette.slate300 }]}>
-                  Available Balance
-                </Text>
-                <Badge
-                  label={data.isEstimated ? 'ESTIMATED' : 'ACTUAL'}
-                  tone={data.isEstimated ? 'warning' : 'primary'}
+            <MotionFadeSlide delay={0}>
+              <LinearGradient
+                colors={
+                  isDark
+                    ? ['#0F2438', '#0D1B2E', '#0B1526']
+                    : ['#0B1120', '#16233B', '#1B2E4B']
+                }
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.heroCard}>
+                <View style={styles.heroTopRow}>
+                  <Text style={[Typography.caption, { color: Palette.slate300 }]}>
+                    Available Balance
+                  </Text>
+                  <Badge
+                    label={data.isEstimated ? 'ESTIMATED' : 'ACTUAL'}
+                    tone={data.isEstimated ? 'warning' : 'primary'}
+                  />
+                </View>
+
+                <AnimatedNumber
+                  value={data.availableBalance}
+                  prefix="$"
+                  decimals={0}
+                  style={[Typography.hero, { color: Palette.white, marginTop: 6 }]}
                 />
-              </View>
 
-              <Text style={[Typography.hero, { color: Palette.white, marginTop: 6 }]}>
-                {formatCurrency(data.availableBalance)}
-              </Text>
-
-              <View style={styles.heroStatsRow}>
-                <View style={styles.heroStat}>
-                  <View style={[styles.statIcon, { backgroundColor: 'rgba(16, 185, 129, 0.18)' }]}>
-                    <ArrowDownLeft size={16} color={Palette.emerald400} />
+                <View style={styles.heroStatsRow}>
+                  <View style={styles.heroStat}>
+                    <View style={[styles.statIcon, { backgroundColor: 'rgba(16, 185, 129, 0.18)' }]}>
+                      <ArrowDownLeft size={16} color={Palette.emerald400} />
+                    </View>
+                    <View>
+                      <Text style={[Typography.micro, { color: Palette.slate400 }]}>
+                        INCOME
+                      </Text>
+                      <Text style={[Typography.title3, { color: Palette.emerald400 }]}>
+                        {formatCurrency(data.totalIncome)}
+                      </Text>
+                    </View>
                   </View>
-                  <View>
-                    <Text style={[Typography.micro, { color: Palette.slate400 }]}>
-                      INCOME
-                    </Text>
-                    <Text style={[Typography.title3, { color: Palette.emerald400 }]}>
-                      {formatCurrency(data.totalIncome)}
-                    </Text>
-                  </View>
-                </View>
 
-                <View style={styles.heroDivider} />
+                  <View style={styles.heroDivider} />
 
-                <View style={styles.heroStat}>
-                  <View style={[styles.statIcon, { backgroundColor: 'rgba(244, 63, 94, 0.18)' }]}>
-                    <ArrowUpRight size={16} color={Palette.rose400} />
-                  </View>
-                  <View>
-                    <Text style={[Typography.micro, { color: Palette.slate400 }]}>
-                      EXPENSES
-                    </Text>
-                    <Text style={[Typography.title3, { color: Palette.rose400 }]}>
-                      {formatCurrency(data.totalExpenses)}
-                    </Text>
+                  <View style={styles.heroStat}>
+                    <View style={[styles.statIcon, { backgroundColor: 'rgba(244, 63, 94, 0.18)' }]}>
+                      <ArrowUpRight size={16} color={Palette.rose400} />
+                    </View>
+                    <View>
+                      <Text style={[Typography.micro, { color: Palette.slate400 }]}>
+                        EXPENSES
+                      </Text>
+                      <Text style={[Typography.title3, { color: Palette.rose400 }]}>
+                        {formatCurrency(data.totalExpenses)}
+                      </Text>
+                    </View>
                   </View>
                 </View>
-              </View>
 
-              <View style={styles.netWorthRow}>
-                <Text style={[Typography.micro, { color: Palette.slate400 }]}>
-                  Savings {formatCurrency(data.currentSavings)} · Debt{' '}
-                  {formatCurrency(data.existingDebt)}
-                </Text>
-              </View>
-            </LinearGradient>
+                <View style={styles.netWorthRow}>
+                  <Text style={[Typography.micro, { color: Palette.slate400 }]}>
+                    Savings {formatCurrency(data.currentSavings)} · Debt{' '}
+                    {formatCurrency(data.existingDebt)}
+                  </Text>
+                </View>
+              </LinearGradient>
+            </MotionFadeSlide>
 
             {/* Nemo AI Insight Card */}
             {topInsight && (
-              <Pressable
-                onPress={() => {
-                  triggerHaptic('light');
-                  router.push('/(tabs)/nemo');
-                }}>
-                <Card
-                  style={{
-                    borderColor:
-                      topInsight.severity === 'warning' ||
-                      topInsight.severity === 'critical'
-                        ? colors.warning
-                        : colors.secondary,
-                    backgroundColor:
-                      topInsight.severity === 'warning' ||
-                      topInsight.severity === 'critical'
-                        ? colors.warningSoft
-                        : colors.secondarySoft,
-                    gap: Spacing.sm,
+              <MotionFadeSlide delay={70}>
+                <Pressable
+                  onPress={() => {
+                    triggerHaptic('light');
+                    router.push('/(tabs)/nemo');
                   }}>
-                  <View style={styles.cardHeader}>
-                    <View style={styles.cardTitleRow}>
-                      <Sparkles
-                        size={16}
-                        color={
-                          topInsight.severity === 'warning'
-                            ? colors.warning
-                            : colors.secondary
-                        }
-                      />
-                      <Text style={[Typography.title3, { color: colors.text }]}>
-                        {topInsight.title}
-                      </Text>
+                  <Card
+                    style={{
+                      borderColor:
+                        topInsight.severity === 'warning' ||
+                        topInsight.severity === 'critical'
+                          ? colors.warning
+                          : colors.secondary,
+                      backgroundColor:
+                        topInsight.severity === 'warning' ||
+                        topInsight.severity === 'critical'
+                          ? colors.warningSoft
+                          : colors.secondarySoft,
+                      gap: Spacing.sm,
+                    }}>
+                    <View style={styles.cardHeader}>
+                      <View style={styles.cardTitleRow}>
+                        <Sparkles
+                          size={16}
+                          color={
+                            topInsight.severity === 'warning'
+                              ? colors.warning
+                              : colors.secondary
+                          }
+                        />
+                        <Text style={[Typography.title3, { color: colors.text }]}>
+                          {topInsight.title}
+                        </Text>
+                      </View>
+                      <MessageCircle size={16} color={colors.textMuted} />
                     </View>
-                    <MessageCircle size={16} color={colors.textMuted} />
-                  </View>
-                  <Text style={[Typography.body, { color: colors.textSecondary }]}>
-                    {topInsight.description}
-                  </Text>
-                </Card>
-              </Pressable>
+                    <Text style={[Typography.body, { color: colors.textSecondary }]}>
+                      {topInsight.description}
+                    </Text>
+                  </Card>
+                </Pressable>
+              </MotionFadeSlide>
             )}
 
             {/* Paycheck Smart Splitter */}
-            <Card style={{ gap: Spacing.md }}>
+            <MotionFadeSlide delay={140}>
+              <Card style={{ gap: Spacing.md }}>
               <View style={styles.cardHeader}>
                 <View style={styles.cardTitleRow}>
                   <TrendingUp size={18} color={colors.primary} />
@@ -322,10 +332,12 @@ export default function DashboardScreen() {
                   </Text>
                 </View>
               </View>
-            </Card>
+              </Card>
+            </MotionFadeSlide>
 
             {/* Expense Breakdown */}
-            <Card style={{ gap: Spacing.md }}>
+            <MotionFadeSlide delay={210}>
+              <Card style={{ gap: Spacing.md }}>
               <View style={styles.cardHeader}>
                 <Text style={[Typography.title3, { color: colors.text }]}>
                   Expense Breakdown
@@ -370,7 +382,8 @@ export default function DashboardScreen() {
                   );
                 })
               )}
-            </Card>
+              </Card>
+            </MotionFadeSlide>
 
             {/* Savings Goals */}
             <Card style={{ gap: Spacing.md }}>

@@ -1,14 +1,17 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Haptics from 'expo-haptics';
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
   type StyleProp,
+  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 
@@ -71,6 +74,26 @@ export function PrimaryButton({
 }) {
   const { colors } = useTheme();
   const isDisabled = disabled || loading;
+  const scale = useRef(new Animated.Value(1)).current;
+
+  const handlePressIn = () => {
+    if (isDisabled) return;
+    Animated.spring(scale, {
+      toValue: 0.97,
+      useNativeDriver: true,
+      speed: 50,
+      bounciness: 4,
+    }).start();
+  };
+
+  const handlePressOut = () => {
+    Animated.spring(scale, {
+      toValue: 1,
+      useNativeDriver: true,
+      speed: 40,
+      bounciness: 6,
+    }).start();
+  };
 
   const handlePress = () => {
     if (isDisabled) return;
@@ -80,29 +103,32 @@ export function PrimaryButton({
 
   if (variant === 'primary') {
     return (
-      <Pressable
-        onPress={handlePress}
-        disabled={isDisabled}
-        style={({ pressed }) => [
-          styles.btnWrapper,
-          { opacity: isDisabled ? 0.55 : pressed ? 0.88 : 1 },
-          style,
-        ]}>
-        <LinearGradient
-          colors={[Palette.emerald500, Palette.cyan500]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.btnGradient}>
-          {loading ? (
-            <ActivityIndicator color={Palette.navy950} size="small" />
-          ) : (
-            <View style={styles.btnContent}>
-              {icon}
-              <Text style={[styles.btnText, { color: Palette.navy950 }]}>{label}</Text>
-            </View>
-          )}
-        </LinearGradient>
-      </Pressable>
+      <Animated.View style={[{ transform: [{ scale }] }, style]}>
+        <Pressable
+          onPress={handlePress}
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          disabled={isDisabled}
+          style={({ pressed }) => [
+            styles.btnWrapper,
+            { opacity: isDisabled ? 0.55 : pressed ? 0.92 : 1 },
+          ]}>
+          <LinearGradient
+            colors={[Palette.emerald500, Palette.cyan500]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.btnGradient}>
+            {loading ? (
+              <ActivityIndicator color={Palette.navy950} size="small" />
+            ) : (
+              <View style={styles.btnContent}>
+                {icon}
+                <Text style={[styles.btnText, { color: Palette.navy950 }]}>{label}</Text>
+              </View>
+            )}
+          </LinearGradient>
+        </Pressable>
+      </Animated.View>
     );
   }
 
@@ -126,28 +152,31 @@ export function PrimaryButton({
         : colors.text;
 
   return (
-    <Pressable
-      onPress={handlePress}
-      disabled={isDisabled}
-      style={({ pressed }) => [
-        styles.btnOutline,
-        {
-          backgroundColor: bg,
-          borderColor,
-          borderWidth: variant === 'outline' || variant === 'danger' ? 1 : 0,
-          opacity: isDisabled ? 0.55 : pressed ? 0.78 : 1,
-        },
-        style,
-      ]}>
-      {loading ? (
-        <ActivityIndicator color={textColor} size="small" />
-      ) : (
-        <View style={styles.btnContent}>
-          {icon}
-          <Text style={[styles.btnText, { color: textColor }]}>{label}</Text>
-        </View>
-      )}
-    </Pressable>
+    <Animated.View style={[{ transform: [{ scale }] }, style]}>
+      <Pressable
+        onPress={handlePress}
+        onPressIn={handlePressIn}
+        onPressOut={handlePressOut}
+        disabled={isDisabled}
+        style={({ pressed }) => [
+          styles.btnOutline,
+          {
+            backgroundColor: bg,
+            borderColor,
+            borderWidth: variant === 'outline' || variant === 'danger' ? 1 : 0,
+            opacity: isDisabled ? 0.55 : pressed ? 0.8 : 1,
+          },
+        ]}>
+        {loading ? (
+          <ActivityIndicator color={textColor} size="small" />
+        ) : (
+          <View style={styles.btnContent}>
+            {icon}
+            <Text style={[styles.btnText, { color: textColor }]}>{label}</Text>
+          </View>
+        )}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -164,6 +193,22 @@ export function ProgressBar({
 }) {
   const { colors } = useTheme();
   const clamped = Math.min(100, Math.max(0, progress));
+  const widthAnim = useRef(new Animated.Value(clamped)).current;
+
+  useEffect(() => {
+    Animated.timing(widthAnim, {
+      toValue: clamped,
+      duration: 420,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [clamped, widthAnim]);
+
+  const widthInterpolated = widthAnim.interpolate({
+    inputRange: [0, 100],
+    outputRange: ['0%', '100%'],
+  });
+
   return (
     <View
       style={[
@@ -174,15 +219,108 @@ export function ProgressBar({
           borderRadius: height / 2,
         },
       ]}>
-      <View
+      <Animated.View
         style={{
-          width: `${clamped}%`,
+          width: widthInterpolated,
           height: '100%',
           backgroundColor: color || colors.primary,
           borderRadius: height / 2,
         }}
       />
     </View>
+  );
+}
+
+export function AnimatedNumber({
+  value,
+  prefix = '',
+  suffix = '',
+  decimals = 0,
+  style,
+}: {
+  value: number;
+  prefix?: string;
+  suffix?: string;
+  decimals?: number;
+  style?: StyleProp<TextStyle>;
+}) {
+  const safeValue = typeof value === 'number' && Number.isFinite(value) ? value : 0;
+  const anim = useRef(new Animated.Value(0)).current;
+  const [displayValue, setDisplayValue] = useState(0);
+
+  useEffect(() => {
+    const id = anim.addListener(({ value: v }) => {
+      setDisplayValue(v);
+    });
+    Animated.timing(anim, {
+      toValue: safeValue,
+      duration: 520,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+    return () => {
+      anim.removeListener(id);
+    };
+  }, [safeValue, anim]);
+
+  const isNegative = displayValue < 0;
+  const formatted = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(Math.abs(displayValue));
+
+  return (
+    <Text style={[Typography.tabular, style]}>
+      {isNegative ? '-' : ''}
+      {prefix}
+      {formatted}
+      {suffix}
+    </Text>
+  );
+}
+
+export function MotionFadeSlide({
+  children,
+  delay = 0,
+  style,
+}: {
+  children: React.ReactNode;
+  delay?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(10)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 360,
+        delay,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: 0,
+        duration: 360,
+        delay,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, [delay, opacity, translateY]);
+
+  return (
+    <Animated.View
+      style={[
+        {
+          opacity,
+          transform: [{ translateY }],
+        },
+        style,
+      ]}>
+      {children}
+    </Animated.View>
   );
 }
 

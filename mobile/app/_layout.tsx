@@ -24,7 +24,7 @@ function RootNavigator() {
     }
   }, []);
 
-  return (
+  const stackContent = (
     <View style={{ flex: 1, width: '100%', height: '100%', backgroundColor: colors.background }}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack
@@ -42,6 +42,34 @@ function RootNavigator() {
       </Stack>
     </View>
   );
+
+  if (Platform.OS === 'web') {
+    return (
+      <View
+        style={{
+          flex: 1,
+          width: '100%',
+          height: '100%',
+          backgroundColor: isDark ? '#050507' : '#F0EFEA',
+          alignItems: 'center',
+        }}>
+        <View
+          style={{
+            flex: 1,
+            width: '100%',
+            maxWidth: 460,
+            backgroundColor: colors.background,
+            borderLeftWidth: 1,
+            borderRightWidth: 1,
+            borderColor: isDark ? 'rgba(255,255,255,0.08)' : '#E5E5E5',
+          }}>
+          {stackContent}
+        </View>
+      </View>
+    );
+  }
+
+  return stackContent;
 }
 
 export default function RootLayout() {
