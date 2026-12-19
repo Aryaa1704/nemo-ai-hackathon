@@ -192,26 +192,56 @@ function buildSummary(transactions) {
   };
 }
 
+async function parsePdfWithGeminiNative(buffer, systemPrompt) {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) return [];
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: 'Extract all transactions from this bank statement PDF.' },
+            { inlineData: { mimeType: 'application/pdf', data: buffer.toString('base64') } },
+          ],
+        },
+      ],
+      generationConfig: { temperature: 0.1, maxOutputTokens: 2500, responseMimeType: 'application/json' },
+    }),
+  });
+  if (!res.ok) return [];
+  const data = await res.json();
+  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  try {
+    const parsed = JSON.parse(rawText);
+    const list = Array.isArray(parsed) ? parsed : parsed?.transactions;
+    return normalizeTransactions(list);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Parse a bank statement PDF Buffer into structured transactions and summary.
- * Uses strict AI Waterfall (Groq -> Gemini -> Robust Regex/Keyword Fallback).
+ * Uses pdf-parse + AI Waterfall, with Gemini Native PDF fallback for scanned/non-standard PDFs.
  */
 async function parseBankStatementPdf(buffer) {
   if (!buffer || !Buffer.isBuffer(buffer) || buffer.length === 0) {
     throw new Error('Empty or invalid PDF buffer');
   }
 
-  const pdfData = await pdfParse(buffer);
-  const rawText = (pdfData?.text || '').trim();
-
-  if (!rawText) {
-    return {
-      extractedTransactions: [],
-      summary: { totalIncome: 0, totalExpenses: 0, categories: {} },
-    };
+  let rawText = '';
+  try {
+    const pdfData = await pdfParse(buffer);
+    rawText = (pdfData?.text || '').trim();
+  } catch (err) {
+    console.warn('[pdfParser] pdf-parse failed, trying Gemini Native PDF:', err.message);
   }
 
-  const truncatedText = rawText.slice(0, 18000);
   const systemPrompt = `You are a financial document parser. Extract all bank transactions from the statement text.
 Return ONLY valid JSON with this exact shape:
 {
@@ -233,24 +263,31 @@ Rules:
 
   let extractedTransactions = [];
 
-  const aiResult = await callAIWaterfall(
-    [
-      { role: 'system', content: systemPrompt },
-      { role: 'user', content: truncatedText },
-    ],
-    { temperature: 0.1, jsonMode: true }
-  );
+  if (rawText) {
+    const truncatedText = rawText.slice(0, 18000);
+    const aiResult = await callAIWaterfall(
+      [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: truncatedText },
+      ],
+      { temperature: 0.1, jsonMode: true }
+    );
 
-  if (aiResult?.parsed) {
-    const rawList = Array.isArray(aiResult.parsed)
-      ? aiResult.parsed
-      : aiResult.parsed.transactions;
-    extractedTransactions = normalizeTransactions(rawList);
+    if (aiResult?.parsed) {
+      const rawList = Array.isArray(aiResult.parsed)
+        ? aiResult.parsed
+        : aiResult.parsed.transactions;
+      extractedTransactions = normalizeTransactions(rawList);
+    }
+
+    if (extractedTransactions.length === 0) {
+      extractedTransactions = parseStatementWithRegex(rawText);
+    }
   }
 
-  // Fallback to regex parser if AI waterfall returned nothing or keys are missing
+  // Fallback to Gemini Native PDF (handles scanned PDFs or pdf-parse XRef errors)
   if (extractedTransactions.length === 0) {
-    extractedTransactions = parseStatementWithRegex(rawText);
+    extractedTransactions = await parsePdfWithGeminiNative(buffer, systemPrompt);
   }
 
   const summary = buildSummary(extractedTransactions);
