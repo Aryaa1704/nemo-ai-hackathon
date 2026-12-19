@@ -654,7 +654,7 @@ export default function FinancesScreen() {
                     <ProgressBar progress={pct} color={colors.primary} height={10} />
 
                     <View style={styles.goalBoostRow}>
-                      {[50, 100, 250].map((amt) => (
+                      {[500, 1000, 2500].map((amt) => (
                         <Pressable
                           key={amt}
                           onPress={() => handleBoostGoal(g, amt)}
@@ -666,7 +666,7 @@ export default function FinancesScreen() {
                             },
                           ]}>
                           <Text style={[Typography.micro, { color: colors.primary }]}>
-                            +${amt}
+                            +₹{amt.toLocaleString('en-IN')}
                           </Text>
                         </Pressable>
                       ))}
@@ -870,7 +870,7 @@ export default function FinancesScreen() {
             <TextInput
               value={budgetLimit}
               onChangeText={setBudgetLimit}
-              placeholder="Monthly Limit ($)"
+              placeholder="Monthly Limit (₹)"
               placeholderTextColor={colors.textMuted}
               keyboardType="numeric"
               style={[
@@ -931,7 +931,7 @@ export default function FinancesScreen() {
             <TextInput
               value={goalTarget}
               onChangeText={setGoalTarget}
-              placeholder="Target Amount ($)"
+              placeholder="Target Amount (₹)"
               placeholderTextColor={colors.textMuted}
               keyboardType="numeric"
               style={[
@@ -947,7 +947,7 @@ export default function FinancesScreen() {
             <TextInput
               value={goalCurrent}
               onChangeText={setGoalCurrent}
-              placeholder="Current Saved ($)"
+              placeholder="Current Saved (₹)"
               placeholderTextColor={colors.textMuted}
               keyboardType="numeric"
               style={[

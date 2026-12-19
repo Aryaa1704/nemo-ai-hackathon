@@ -40,9 +40,9 @@ import type {
 
 const QUICK_PROMPTS = [
   'How am I doing this month?',
-  'Log $18 lunch at Sweetgreen',
-  'Set Food budget to $600',
-  'Where can I save $200/mo?',
+  'Log ₹250 lunch at Sweetgreen',
+  'Set Food budget to ₹10,000',
+  'Where can I save ₹5,000/mo?',
 ];
 
 export default function NemoCompanionScreen() {
@@ -478,6 +478,17 @@ export default function NemoCompanionScreen() {
             ]}
             multiline
             onSubmitEditing={() => handleSend()}
+            onKeyPress={(e) => {
+              if (
+                Platform.OS === 'web' &&
+                e.nativeEvent.key === 'Enter' &&
+                !(e as unknown as { shiftKey?: boolean }).shiftKey &&
+                !(e.nativeEvent as unknown as { shiftKey?: boolean }).shiftKey
+              ) {
+                (e as unknown as { preventDefault?: () => void }).preventDefault?.();
+                handleSend();
+              }
+            }}
           />
 
           <Pressable

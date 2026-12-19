@@ -52,6 +52,18 @@ const STEP_TITLES = [
   'Bank Statement PDF',
 ];
 
+const VOICE_STEPS = ['name', 'income', 'expenses', 'savings_debt', 'complete'] as const;
+
+const VOICE_NEXT_STEP_MAP: Record<string, number> = {
+  name: 0,
+  employment: 0,
+  income: 1,
+  expenses: 2,
+  savings_debt: 3,
+  goals: 3,
+  complete: 4,
+};
+
 const VOICE_PROMPTS = [
   "Hi! I'm Nemo. Tell me your name, age range, and what you do for work.",
   'How much do you bring in each month after tax, and how often are you paid?',
@@ -62,9 +74,9 @@ const VOICE_PROMPTS = [
 
 const VOICE_QUICK_CHIPS: string[][] = [
   ["I'm Alex, 25-34, full-time Software Engineer"],
-  ['I earn $6,200 monthly from salary, paid biweekly'],
-  ['Housing $1,850, food $550, transport $250, utilities $180'],
-  ['Savings $8,500, debt $3,200, goal is Emergency Fund and Invest'],
+  ['I earn ₹85,000 monthly from salary, paid monthly'],
+  ['Housing ₹25,000, food ₹10,000, transport ₹5,000, utilities ₹3,000'],
+  ['Savings ₹2,50,000, debt ₹50,000, goal is Emergency Fund and Invest'],
   ['Skip PDF and finish setup'],
 ];
 
@@ -229,8 +241,9 @@ export default function OnboardingScreen() {
     setError(null);
     setVoiceLoading(true);
     try {
+      const voiceStep = VOICE_STEPS[step] ?? 'name';
       const res = await api.onboardingVoice({
-        step: step + 1,
+        step: voiceStep,
         transcript: text,
         currentData: {
           name,
@@ -253,7 +266,16 @@ export default function OnboardingScreen() {
       }
       if (res.isComplete) {
         await finishOnboarding(false);
-      } else if (typeof res.nextStep === 'number' && res.nextStep >= 1 && res.nextStep <= 5) {
+      } else if (
+        typeof res.nextStep === 'string' &&
+        res.nextStep in VOICE_NEXT_STEP_MAP
+      ) {
+        setStep(VOICE_NEXT_STEP_MAP[res.nextStep]);
+      } else if (
+        typeof res.nextStep === 'number' &&
+        res.nextStep >= 1 &&
+        res.nextStep <= 5
+      ) {
         setStep(res.nextStep - 1);
       }
     } catch (err) {
@@ -391,7 +413,7 @@ export default function OnboardingScreen() {
     label: string,
     value: string,
     onChange: (v: string) => void,
-    prefix = '$'
+    prefix = '₹'
   ) => (
     <View style={styles.field}>
       <Text style={[Typography.caption, { color: colors.textSecondary }]}>

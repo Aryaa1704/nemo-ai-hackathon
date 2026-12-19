@@ -340,7 +340,7 @@ export const api = {
   },
 
   onboardingVoice(payload: {
-    step: number;
+    step: string | number;
     transcript: string;
     currentData: Record<string, unknown>;
   }) {

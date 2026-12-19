@@ -235,7 +235,7 @@ export function ProgressBar({
 
 export function AnimatedNumber({
   value,
-  prefix = '',
+  prefix = '₹',
   suffix = '',
   decimals = 0,
   style,
@@ -266,7 +266,7 @@ export function AnimatedNumber({
   }, [safeValue, anim]);
 
   const isNegative = displayValue < 0;
-  const formatted = new Intl.NumberFormat('en-US', {
+  const formatted = new Intl.NumberFormat('en-IN', {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(Math.abs(displayValue));

@@ -247,7 +247,7 @@ async function callAIWaterfall(messages, options = { temperature: 0.3, jsonMode:
 
 function formatMoney(num) {
   const n = Number(num) || 0;
-  return '$' + n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return '₹' + n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
 }
 
 async function loadUserFinancialContext(userId) {
@@ -618,11 +618,15 @@ function detectLocalIntent(message) {
   }
 
   // 5. Add transaction (expense or income)
-  const txMatch = text.match(/(?:add|log|record|spent|paid|bought|received|earned)\s+(?:an?\s+)?(?:expense|income\s+of\s+)?([₹$\d.,]+(?:\s*(?:k|lakh|lakhs))?)\s+(?:for|on|from|at|as)?\s*(.+)/i);
+  const txMatch = text.match(/(?:add|log|record|spent|paid|bought|received|earned)\s+(?:an?\s+)?(?:(?:expense|income)\s+(?:of\s+)?)?([₹$\d.,]+(?:\s*(?:k|lakh|lakhs))?)\s+(?:(?:expense|income)\s+)?(?:for|on|from|at|as)?\s*(.+)/i);
   if (txMatch) {
     const amount = parseAmountToken(txMatch[1]);
     if (amount && amount > 0) {
-      const desc = txMatch[2].trim().replace(/[.!?]+$/, '');
+      const desc = txMatch[2]
+        .trim()
+        .replace(/^(?:(?:expense|income)\s+)?(?:for|on|from|at|as)\s+/i, '')
+        .replace(/[.!?]+$/, '')
+        .trim();
       const isIncome = /\b(received|earned|salary|income|bonus|refund|freelance)\b/i.test(lower);
       return {
         type: 'ADD_TRANSACTION',
@@ -676,7 +680,7 @@ async function localNemoChat(userId, message, context, voiceMode = false) {
   if (/\b(budget|budgets|limit|overspend|over budget)\b/i.test(lower)) {
     if (computed.budgetStatus.length === 0) {
       return {
-        reply: `You don't have any budgets set up yet, ${firstName}. Tell me something like "set food budget to 10000" and I'll create one for you!`,
+        reply: `You don't have any budgets set up yet, ${firstName}. Tell me something like "set food budget to ₹10,000" and I'll create one for you!`,
         expression: 'thinking',
         actionTaken: null,
         updatedDashboard: false,
@@ -706,7 +710,7 @@ async function localNemoChat(userId, message, context, voiceMode = false) {
   if (/\b(goal|goals|saving|savings|save)\b/i.test(lower)) {
     if (computed.goalsStatus.length === 0) {
       return {
-        reply: `Your current savings stand at ${formatMoney(computed.currentSavings)}, and you haven't created a specific savings goal yet. Say "create a savings goal for MacBook 120000" to get started!`,
+        reply: `Your current savings stand at ${formatMoney(computed.currentSavings)}, and you haven't created a specific savings goal yet. Say "create a savings goal for MacBook ₹1,20,000" to get started!`,
         expression: 'thinking',
         actionTaken: null,
         updatedDashboard: false,
@@ -790,7 +794,7 @@ async function chat({ userId, message, history = [], voiceMode = false }) {
 
   const systemPrompt = `You are Nemo, a friendly, sharp, empathetic personal finance AI companion.
 STRICT RULES:
-1. NEVER hallucinate or invent numbers. ONLY cite figures from the USER FINANCIAL CONTEXT below.
+1. NEVER hallucinate or invent numbers. ONLY cite figures from the USER FINANCIAL CONTEXT below. Format all currency amounts in Indian Rupees (₹ / INR).
 2. You can execute real database actions when the user asks to log a transaction, update income, set a budget, create a savings goal, contribute to a goal, or update savings/debt.
 3. Keep replies ${voiceMode ? 'very concise (1-2 natural spoken sentences, no markdown or bullet points)' : 'concise, clear, and actionable (2-4 sentences)'}.
 4. Always respond with valid JSON matching this exact schema:
@@ -868,10 +872,15 @@ function localVoiceOnboarding({ step = 'name', transcript = '', currentData = {}
     .filter((n) => n !== null && n > 0);
 
   if (step === 'name') {
-    const nameMatch = text.match(/(?:my name is|i am|i'm|call me|this is)\s+([a-z][a-z\s]{1,30})/i);
-    const candidate = nameMatch ? nameMatch[1].trim() : text.split(/[,.!?]/)[0].trim();
-    if (candidate && candidate.length <= 40) {
-      extractedFields.name = candidate.replace(/\b\w/g, (c) => c.toUpperCase());
+    const hasDisallowedNameContent =
+      /[\d$₹]/.test(text) ||
+      /\b(?:savings|debt|income|expenses?|goals?|rent)\b/i.test(text);
+    if (!hasDisallowedNameContent) {
+      const nameMatch = text.match(/(?:my name is|i am|i'm|call me|this is)\s+([a-z][a-z\s]{1,30})/i);
+      const candidate = nameMatch ? nameMatch[1].trim() : text.split(/[,.!?]/)[0].trim();
+      if (candidate && candidate.length <= 40) {
+        extractedFields.name = candidate.replace(/\b\w/g, (c) => c.toUpperCase());
+      }
     }
     const ageMatch = text.match(/\b(18-24|25-34|35-44|45-54|55\+)\b/) || text.match(/\b(\d{2})\s*(?:years?\s*old|yo)?\b/i);
     if (ageMatch) {
@@ -979,7 +988,7 @@ function localVoiceOnboarding({ step = 'name', transcript = '', currentData = {}
 async function processVoiceOnboarding({ step = 'name', transcript = '', currentData = {} }) {
   const safeStep = ONBOARDING_STEPS.includes(step) ? step : 'name';
 
-  const systemPrompt = `You are Nemo, guiding a user through voice onboarding for a personal finance app.
+  const systemPrompt = `You are Nemo, guiding a user through voice onboarding for a personal finance app (all currency amounts are in Indian Rupees, ₹ / INR).
 Current step: "${safeStep}" (Steps in order: name -> employment -> income -> expenses -> savings_debt -> goals -> complete).
 Current collected data: ${JSON.stringify(currentData || {})}
 

@@ -12,8 +12,8 @@ router.use(authMiddleware);
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const formatMoney = (n) =>
-  '$' +
-  round2(n).toLocaleString('en-US', {
+  '₹' +
+  round2(n).toLocaleString('en-IN', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });

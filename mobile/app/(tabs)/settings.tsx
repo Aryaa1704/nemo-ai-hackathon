@@ -268,7 +268,7 @@ export default function SettingsScreen() {
           <View style={styles.tripleRow}>
             <View style={[styles.field, { flex: 1 }]}>
               <Text style={[Typography.micro, { color: colors.textSecondary }]}>
-                INCOME ($)
+                INCOME (₹)
               </Text>
               <TextInput
                 value={monthlyIncome}
@@ -286,7 +286,7 @@ export default function SettingsScreen() {
             </View>
             <View style={[styles.field, { flex: 1 }]}>
               <Text style={[Typography.micro, { color: colors.textSecondary }]}>
-                SAVINGS ($)
+                SAVINGS (₹)
               </Text>
               <TextInput
                 value={currentSavings}
@@ -304,7 +304,7 @@ export default function SettingsScreen() {
             </View>
             <View style={[styles.field, { flex: 1 }]}>
               <Text style={[Typography.micro, { color: colors.textSecondary }]}>
-                DEBT ($)
+                DEBT (₹)
               </Text>
               <TextInput
                 value={existingDebt}

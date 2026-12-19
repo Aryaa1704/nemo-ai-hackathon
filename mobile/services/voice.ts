@@ -126,8 +126,14 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
         rec.onerror = (event: SpeechRecognitionErrorEventLike) => {
           setIsRecording(false);
           webRecRef.current = null;
-          if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
-            reportError('Microphone access was denied. Please allow mic permissions in your browser.');
+          if (
+            event.error === 'network' ||
+            event.error === 'not-allowed' ||
+            event.error === 'service-not-allowed'
+          ) {
+            reportError(
+              'Browser live mic is unavailable here — tap a quick reply or type below (live mic works in Android APK).'
+            );
           } else if (event.error === 'no-speech') {
             reportError('No speech detected. Please try speaking again.');
           } else if (event.error && event.error !== 'aborted') {

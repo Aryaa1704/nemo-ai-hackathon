@@ -177,6 +177,6 @@ export interface NemoChatResponse {
 export interface OnboardingVoiceResponse {
   reply: string;
   extractedFields: Record<string, unknown>;
-  nextStep: number;
+  nextStep: string | number;
   isComplete: boolean;
 }

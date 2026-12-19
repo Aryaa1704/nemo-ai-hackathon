@@ -171,7 +171,7 @@ export default function DashboardScreen() {
 
               <AnimatedNumber
                 value={data.availableBalance}
-                prefix="$"
+                prefix="₹"
                 decimals={0}
                 style={[Typography.hero, { color: Palette.white, marginTop: 6 }]}
               />
