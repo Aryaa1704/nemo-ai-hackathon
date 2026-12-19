@@ -350,6 +350,38 @@ export const api = {
     });
   },
 
+  async transcribeAudio(
+    uri: string,
+    mimeType = 'audio/m4a'
+  ): Promise<{ transcript?: string; text?: string }> {
+    const formData = new FormData();
+    const ext = mimeType.includes('webm')
+      ? 'webm'
+      : mimeType.includes('wav')
+        ? 'wav'
+        : mimeType.includes('mp3') || mimeType.includes('mpeg')
+          ? 'mp3'
+          : 'm4a';
+    const filename = `recording.${ext}`;
+
+    if (Platform.OS === 'web') {
+      const resp = await fetch(uri);
+      const blob = await resp.blob();
+      formData.append('audio', blob, filename);
+    } else {
+      formData.append('audio', {
+        uri,
+        name: filename,
+        type: mimeType,
+      } as unknown as Blob);
+    }
+
+    return request<{ transcript?: string; text?: string }>('/nemo/transcribe', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
   // Notifications
   getNotificationPreferences() {
     return request<{ preferences: NotificationPreferences }>(

@@ -1,9 +1,15 @@
 const express = require('express');
+const multer = require('multer');
 const prisma = require('../db');
 const { authMiddleware } = require('../middleware/auth');
 const nemoAI = require('../services/nemoAI');
 
 const router = express.Router();
+
+const audioUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
 
 router.use(authMiddleware);
 
@@ -204,6 +210,33 @@ router.post('/chat', async (req, res) => {
   } catch (err) {
     console.error('[NemoRoute] POST /chat error:', err);
     return res.status(500).json({ error: 'Failed to process Nemo chat message' });
+  }
+});
+
+// POST /api/nemo/transcribe
+router.post('/transcribe', (req, res, next) => {
+  audioUpload.single('audio')(req, res, (err) => {
+    if (err) {
+      const status = err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      return res.status(status).json({ error: err.message || 'Invalid audio upload' });
+    }
+    return next();
+  });
+}, async (req, res) => {
+  try {
+    if (!req.file || !req.file.buffer || req.file.buffer.length === 0) {
+      return res.status(400).json({ error: 'Audio file is required' });
+    }
+
+    const result = await nemoAI.transcribeAudio(
+      req.file.buffer,
+      req.file.originalname,
+      req.file.mimetype
+    );
+    return res.json(result);
+  } catch (err) {
+    console.error('[NemoRoute] POST /transcribe error:', err);
+    return res.status(500).json({ error: 'Failed to transcribe audio' });
   }
 });
 

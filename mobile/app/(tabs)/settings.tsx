@@ -31,6 +31,10 @@ import { Palette, Radii, Spacing, Typography } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { api, ApiError } from '../../services/api';
+import {
+  sendTestNotification,
+  syncScheduledReminders,
+} from '../../services/notifications';
 import type { NotificationPreferences } from '../../types/api';
 
 export default function SettingsScreen() {
@@ -66,13 +70,17 @@ export default function SettingsScreen() {
 
   const [savingProfile, setSavingProfile] = useState(false);
   const [clearingChats, setClearingChats] = useState(false);
+  const [sendingTestAlert, setSendingTestAlert] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
     api
       .getNotificationPreferences()
       .then((res) => {
-        if (res.preferences) setPrefs(res.preferences);
+        if (res.preferences) {
+          setPrefs(res.preferences);
+          syncScheduledReminders(res.preferences).catch(() => {});
+        }
       })
       .catch(() => {});
   }, []);
@@ -109,9 +117,25 @@ export default function SettingsScreen() {
     triggerHaptic('light');
     try {
       await api.updateNotificationPreferences({ [key]: next[key] });
+      await syncScheduledReminders(next);
     } catch {
       // Revert on error
       setPrefs(prefs);
+    }
+  };
+
+  const handleSendTestAlert = async () => {
+    setSendingTestAlert(true);
+    setStatusMessage(null);
+    triggerHaptic('light');
+    try {
+      const result = await sendTestNotification();
+      if (result.sent) {
+        triggerHaptic('success');
+      }
+      setStatusMessage(result.message);
+    } finally {
+      setSendingTestAlert(false);
     }
   };
 
@@ -354,6 +378,14 @@ export default function SettingsScreen() {
               />
             </View>
           ))}
+
+          <PrimaryButton
+            label="Send Test Alert"
+            onPress={handleSendTestAlert}
+            loading={sendingTestAlert}
+            variant="outline"
+            icon={<Bell size={16} color={colors.secondary} />}
+          />
         </Card>
 
         {/* Chats & Privacy */}

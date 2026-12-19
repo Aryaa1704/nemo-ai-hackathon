@@ -40,6 +40,7 @@ import { Palette, Radii, Spacing, Typography } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { api, ApiError } from '../services/api';
+import { useVoiceRecorder } from '../services/voice';
 import type { ExtractedTransaction, NemoExpression } from '../types/api';
 import { formatCurrency } from '../utils/format';
 
@@ -93,7 +94,6 @@ export default function OnboardingScreen() {
   const [voiceMode, setVoiceMode] = useState(false);
   const [speechEnabled, setSpeechEnabled] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [voiceReply, setVoiceReply] = useState<string | null>(null);
   const [voiceLoading, setVoiceLoading] = useState(false);
@@ -137,12 +137,26 @@ export default function OnboardingScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const {
+    isRecording: isListening,
+    isTranscribing,
+    toggleRecording,
+    stopRecording,
+  } = useVoiceRecorder({
+    onTranscript: (text) => {
+      setTranscript(text);
+    },
+    onError: (msg) => {
+      setError(msg);
+    },
+  });
+
   const nemoExpression: NemoExpression = useMemo(() => {
     if (error) return 'concerned';
-    if (voiceLoading || uploadingPdf || saving) return 'thinking';
+    if (voiceLoading || isTranscribing || uploadingPdf || saving) return 'thinking';
     if (step === 4 && extractedTxs.length > 0) return 'celebrating';
     return 'happy';
-  }, [error, voiceLoading, uploadingPdf, saving, step, extractedTxs.length]);
+  }, [error, voiceLoading, isTranscribing, uploadingPdf, saving, step, extractedTxs.length]);
 
   const speakPrompt = (text: string) => {
     if (!speechEnabled) return;
@@ -253,39 +267,13 @@ export default function OnboardingScreen() {
     }
   };
 
-  const handleToggleMic = () => {
+  const handleToggleMic = async () => {
     triggerHaptic('medium');
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const SpeechRec =
-        (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
-          .SpeechRecognition ||
-        (window as unknown as { webkitSpeechRecognition?: new () => unknown })
-          .webkitSpeechRecognition;
-      if (SpeechRec && !isListening) {
-        try {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const rec = new (SpeechRec as any)();
-          rec.lang = 'en-US';
-          rec.interimResults = true;
-          setIsListening(true);
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          rec.onresult = (event: any) => {
-            const text = Array.from(event.results)
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              .map((r: any) => r[0]?.transcript || '')
-              .join(' ');
-            setTranscript(text);
-          };
-          rec.onend = () => setIsListening(false);
-          rec.onerror = () => setIsListening(false);
-          rec.start();
-          return;
-        } catch {
-          // Fallback to simulated listening toggle
-        }
-      }
+    setError(null);
+    const finalText = await toggleRecording();
+    if (finalText) {
+      await handleSendVoiceTranscript(finalText);
     }
-    setIsListening((prev) => !prev);
   };
 
   const handlePickPdf = async () => {
@@ -451,6 +439,9 @@ export default function OnboardingScreen() {
             <Pressable
               onPress={() => {
                 triggerHaptic('light');
+                if (voiceMode && isListening) {
+                  stopRecording();
+                }
                 setVoiceMode((v) => !v);
               }}
               style={[
@@ -523,6 +514,7 @@ export default function OnboardingScreen() {
               <View style={styles.voiceInputRow}>
                 <Pressable
                   onPress={handleToggleMic}
+                  disabled={isTranscribing || voiceLoading}
                   style={[
                     styles.micBtn,
                     {
@@ -531,15 +523,24 @@ export default function OnboardingScreen() {
                         : colors.secondary,
                     },
                   ]}>
-                  <Mic size={18} color={Palette.navy950} />
+                  {isTranscribing ? (
+                    <ActivityIndicator size="small" color={Palette.navy950} />
+                  ) : (
+                    <Mic
+                      size={18}
+                      color={isListening ? Palette.white : Palette.navy950}
+                    />
+                  )}
                 </Pressable>
                 <TextInput
                   value={transcript}
                   onChangeText={setTranscript}
                   placeholder={
-                    isListening
-                      ? 'Listening... speak or type here'
-                      : 'Tap mic or type your answer...'
+                    isTranscribing
+                      ? 'Transcribing audio...'
+                      : isListening
+                        ? 'Listening... tap mic to stop & send'
+                        : 'Tap mic or type your answer...'
                   }
                   placeholderTextColor={colors.textMuted}
                   style={[

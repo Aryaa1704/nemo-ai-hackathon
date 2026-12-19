@@ -31,6 +31,7 @@ import { Palette, Radii, Spacing, Typography } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { api, ApiError } from '../../services/api';
+import { useVoiceRecorder } from '../../services/voice';
 import type {
   NemoConversation,
   NemoExpression,
@@ -60,8 +61,20 @@ export default function NemoCompanionScreen() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [voiceOutput, setVoiceOutput] = useState(false);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [isListening, setIsListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const {
+    isRecording: isListening,
+    isTranscribing,
+    toggleRecording,
+  } = useVoiceRecorder({
+    onTranscript: (text) => {
+      setInput(text);
+    },
+    onError: (msg) => {
+      setError(msg);
+    },
+  });
 
   const listRef = useRef<FlatList<NemoMessage>>(null);
 
@@ -206,39 +219,14 @@ export default function NemoCompanionScreen() {
     }
   };
 
-  const handleToggleMic = () => {
+  const handleToggleMic = async () => {
     triggerHaptic('medium');
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const SpeechRec =
-        (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
-          .SpeechRecognition ||
-        (window as unknown as { webkitSpeechRecognition?: new () => unknown })
-          .webkitSpeechRecognition;
-      if (SpeechRec && !isListening) {
-        try {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const rec = new (SpeechRec as any)();
-          rec.lang = 'en-US';
-          rec.interimResults = true;
-          setIsListening(true);
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          rec.onresult = (event: any) => {
-            const text = Array.from(event.results)
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              .map((r: any) => r[0]?.transcript || '')
-              .join(' ');
-            setInput(text);
-          };
-          rec.onend = () => setIsListening(false);
-          rec.onerror = () => setIsListening(false);
-          rec.start();
-          return;
-        } catch {
-          // fallback
-        }
-      }
+    setError(null);
+    const finalText = await toggleRecording();
+    if (finalText) {
+      setInput('');
+      await handleSend(finalText);
     }
-    setIsListening((prev) => !prev);
   };
 
   return (
@@ -444,6 +432,7 @@ export default function NemoCompanionScreen() {
           ]}>
           <Pressable
             onPress={handleToggleMic}
+            disabled={isTranscribing || sending}
             style={[
               styles.micCircle,
               {
@@ -452,16 +441,26 @@ export default function NemoCompanionScreen() {
                   : colors.surfaceHighlight,
               },
             ]}>
-            <Mic
-              size={18}
-              color={isListening ? Palette.white : colors.textSecondary}
-            />
+            {isTranscribing ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Mic
+                size={18}
+                color={isListening ? Palette.white : colors.textSecondary}
+              />
+            )}
           </Pressable>
 
           <TextInput
             value={input}
             onChangeText={setInput}
-            placeholder={isListening ? 'Listening...' : 'Message Nemo...'}
+            placeholder={
+              isTranscribing
+                ? 'Transcribing...'
+                : isListening
+                  ? 'Listening... tap mic to send'
+                  : 'Message Nemo...'
+            }
             placeholderTextColor={colors.textMuted}
             style={[
               styles.textInput,

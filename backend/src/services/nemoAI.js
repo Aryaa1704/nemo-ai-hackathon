@@ -1017,9 +1017,122 @@ Extract any structured fields from the user's spoken transcript and return ONLY 
   return localVoiceOnboarding({ step: safeStep, transcript, currentData });
 }
 
+const GROQ_TRANSCRIPTION_ENDPOINT = 'https://api.groq.com/openai/v1/audio/transcriptions';
+const GROQ_WHISPER_MODEL = 'whisper-large-v3-turbo';
+
+/**
+ * Transcribe audio buffer to text using Groq Whisper -> Gemini multimodal -> graceful fallback.
+ */
+async function transcribeAudio(buffer, originalname = 'audio.webm', mimetype = 'audio/webm') {
+  if (!buffer || !Buffer.isBuffer(buffer) || buffer.length === 0) {
+    return { text: '', fallback: true, error: 'Empty audio buffer' };
+  }
+
+  const cleanMime = (typeof mimetype === 'string' && mimetype.trim())
+    ? mimetype.split(';')[0].trim()
+    : 'audio/webm';
+  const filename = (typeof originalname === 'string' && originalname.trim())
+    ? originalname.trim()
+    : 'audio.webm';
+
+  let lastError = null;
+
+  const groqKey = (process.env.GROQ_API_KEY || '').trim();
+  if (groqKey) {
+    try {
+      const formData = new FormData();
+      formData.append('file', new Blob([buffer], { type: cleanMime }), filename);
+      formData.append('model', GROQ_WHISPER_MODEL);
+
+      const res = await fetchWithTimeout(
+        GROQ_TRANSCRIPTION_ENDPOINT,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${groqKey}`,
+          },
+          body: formData,
+        },
+        25000
+      );
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`Groq transcription error ${res.status}: ${errText.slice(0, 200)}`);
+      }
+
+      const data = await res.json();
+      const text = typeof data?.text === 'string' ? data.text.trim() : '';
+      return { text };
+    } catch (err) {
+      lastError = err.message;
+      console.warn('[NemoAI] Groq transcription fallback:', err.message);
+    }
+  }
+
+  const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (geminiKey) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+      const res = await fetchWithTimeout(
+        url,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  {
+                    text: 'Transcribe the spoken audio accurately into plain text. Return only the transcription text with no commentary, timestamps, or formatting. If there is no speech, return an empty string.',
+                  },
+                  {
+                    inlineData: {
+                      mimeType: cleanMime,
+                      data: buffer.toString('base64'),
+                    },
+                  },
+                ],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.1,
+              maxOutputTokens: 1000,
+            },
+          }),
+        },
+        25000
+      );
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`Gemini transcription error ${res.status}: ${errText.slice(0, 200)}`);
+      }
+
+      const data = await res.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (typeof rawText === 'string') {
+        return { text: rawText.trim() };
+      }
+      throw new Error('Gemini returned empty transcription content');
+    } catch (err) {
+      lastError = err.message;
+      console.warn('[NemoAI] Gemini transcription fallback:', err.message);
+    }
+  }
+
+  return {
+    text: '',
+    fallback: true,
+    error: lastError || 'No speech API key configured',
+  };
+}
+
 module.exports = {
   chat,
   processVoiceOnboarding,
+  transcribeAudio,
   callAIWaterfall,
   normalizeCategory,
   loadUserFinancialContext,

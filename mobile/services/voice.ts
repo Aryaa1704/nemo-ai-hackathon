@@ -1,0 +1,265 @@
+import { Audio } from 'expo-av';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
+
+import { api, ApiError } from './api';
+
+interface SpeechRecognitionAlternativeLike {
+  transcript?: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal?: boolean;
+  0?: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error?: string;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort?: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+
+export interface UseVoiceRecorderOptions {
+  onTranscript?: (text: string, isFinal: boolean) => void;
+  onError?: (message: string) => void;
+}
+
+export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
+  const [isRecording, setIsRecording] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [transcript, setTranscript] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const recordingRef = useRef<Audio.Recording | null>(null);
+  const webRecRef = useRef<SpeechRecognitionLike | null>(null);
+  const latestTranscriptRef = useRef('');
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+
+  const reportError = useCallback((msg: string) => {
+    setError(msg);
+    optionsRef.current?.onError?.(msg);
+  }, []);
+
+  const clearError = useCallback(() => {
+    setError(null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (webRecRef.current) {
+        try {
+          webRecRef.current.abort?.();
+          webRecRef.current.stop();
+        } catch {
+          // ignore cleanup errors
+        }
+        webRecRef.current = null;
+      }
+      if (recordingRef.current) {
+        recordingRef.current.stopAndUnloadAsync().catch(() => {});
+        recordingRef.current = null;
+      }
+    };
+  }, []);
+
+  const startRecording = useCallback(async () => {
+    setError(null);
+    latestTranscriptRef.current = '';
+
+    if (Platform.OS === 'web') {
+      if (typeof window === 'undefined') {
+        reportError('Speech recognition is unavailable in this environment.');
+        return;
+      }
+
+      const win = window as unknown as {
+        SpeechRecognition?: SpeechRecognitionConstructor;
+        webkitSpeechRecognition?: SpeechRecognitionConstructor;
+      };
+      const SpeechRec = win.SpeechRecognition || win.webkitSpeechRecognition;
+
+      if (!SpeechRec) {
+        reportError(
+          'Live speech recognition is not supported in this browser. Try Chrome or Edge, or type your response.'
+        );
+        return;
+      }
+
+      try {
+        const rec = new SpeechRec();
+        rec.lang = 'en-US';
+        rec.interimResults = true;
+        rec.continuous = true;
+
+        rec.onresult = (event: SpeechRecognitionEventLike) => {
+          const results = Array.from(event.results);
+          const text = results
+            .map((r) => r[0]?.transcript || '')
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          const lastResult = results[results.length - 1];
+          const isFinal = Boolean(lastResult?.isFinal);
+
+          latestTranscriptRef.current = text;
+          setTranscript(text);
+          optionsRef.current?.onTranscript?.(text, isFinal);
+        };
+
+        rec.onerror = (event: SpeechRecognitionErrorEventLike) => {
+          setIsRecording(false);
+          webRecRef.current = null;
+          if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+            reportError('Microphone access was denied. Please allow mic permissions in your browser.');
+          } else if (event.error === 'no-speech') {
+            reportError('No speech detected. Please try speaking again.');
+          } else if (event.error && event.error !== 'aborted') {
+            reportError(`Voice recognition error: ${event.error}`);
+          }
+        };
+
+        rec.onend = () => {
+          setIsRecording(false);
+          webRecRef.current = null;
+        };
+
+        webRecRef.current = rec;
+        rec.start();
+        setIsRecording(true);
+      } catch (err) {
+        setIsRecording(false);
+        webRecRef.current = null;
+        reportError(
+          err instanceof Error
+            ? `Could not start microphone: ${err.message}`
+            : 'Could not start speech recognition.'
+        );
+      }
+      return;
+    }
+
+    // Native (iOS / Android) via expo-av
+    try {
+      const perm = await Audio.requestPermissionsAsync();
+      if (!perm.granted) {
+        reportError('Microphone permission is required for voice input.');
+        return;
+      }
+
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: true,
+        playsInSilentModeIOS: true,
+      });
+
+      const { recording } = await Audio.Recording.createAsync(
+        Audio.RecordingOptionsPresets.HIGH_QUALITY
+      );
+      recordingRef.current = recording;
+      setIsRecording(true);
+    } catch (err) {
+      setIsRecording(false);
+      reportError(
+        err instanceof Error
+          ? `Could not start recording: ${err.message}`
+          : 'Could not start audio recording.'
+      );
+    }
+  }, [reportError]);
+
+  const stopRecording = useCallback(async (): Promise<string | null> => {
+    if (Platform.OS === 'web') {
+      if (webRecRef.current) {
+        try {
+          webRecRef.current.stop();
+        } catch {
+          // ignore
+        }
+        webRecRef.current = null;
+      }
+      setIsRecording(false);
+      const finalText = latestTranscriptRef.current.trim();
+      return finalText || null;
+    }
+
+    const recording = recordingRef.current;
+    recordingRef.current = null;
+    setIsRecording(false);
+
+    if (!recording) return null;
+
+    try {
+      await recording.stopAndUnloadAsync();
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+      });
+
+      const uri = recording.getURI();
+      if (!uri) {
+        reportError('No audio file was captured.');
+        return null;
+      }
+
+      setIsTranscribing(true);
+      const mimeType = Platform.OS === 'ios' ? 'audio/m4a' : 'audio/mp4';
+      const res = await api.transcribeAudio(uri, mimeType);
+      const text = (res.transcript ?? res.text ?? '').trim();
+
+      if (text) {
+        latestTranscriptRef.current = text;
+        setTranscript(text);
+        optionsRef.current?.onTranscript?.(text, true);
+        return text;
+      }
+
+      reportError('Could not transcribe any speech from the recording.');
+      return null;
+    } catch (err) {
+      reportError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Failed to transcribe audio.'
+      );
+      return null;
+    } finally {
+      setIsTranscribing(false);
+    }
+  }, [reportError]);
+
+  const toggleRecording = useCallback(async (): Promise<string | null> => {
+    if (isRecording) {
+      return stopRecording();
+    }
+    await startRecording();
+    return null;
+  }, [isRecording, startRecording, stopRecording]);
+
+  return {
+    isRecording,
+    isTranscribing,
+    transcript,
+    error,
+    clearError,
+    startRecording,
+    stopRecording,
+    toggleRecording,
+  };
+}
