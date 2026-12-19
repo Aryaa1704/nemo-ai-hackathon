@@ -2,7 +2,7 @@ const prisma = require('../db');
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_MODEL = 'llama-3.3-70b-versatile';
-const GEMINI_MODEL = 'gemini-2.0-flash';
+const GEMINI_MODEL = 'gemini-2.5-flash';
 
 const VALID_EXPRESSIONS = ['idle', 'happy', 'thinking', 'concerned', 'celebrating'];
 
@@ -247,7 +247,7 @@ async function callAIWaterfall(messages, options = { temperature: 0.3, jsonMode:
 
 function formatMoney(num) {
   const n = Number(num) || 0;
-  return n.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 
 async function loadUserFinancialContext(userId) {
@@ -284,7 +284,7 @@ async function loadUserFinancialContext(userId) {
   const recurringMap = new Map();
 
   for (const tx of activeTx) {
-    if (tx.type === 'INCOME') {
+    if (String(tx.type).toUpperCase() === 'INCOME') {
       txIncome += tx.amount;
     } else {
       txExpenses += tx.amount;
@@ -346,7 +346,7 @@ async function loadUserFinancialContext(userId) {
       categoryTotals,
       budgetStatus,
       goalsStatus,
-      subscriptions: Array.from(recurringMap.values()).filter((r) => r.type === 'EXPENSE'),
+      subscriptions: Array.from(recurringMap.values()).filter((r) => String(r.type).toUpperCase() === 'EXPENSE'),
       recentTransactions: transactions.slice(0, 15).map((t) => ({
         date: new Date(t.date).toISOString().slice(0, 10),
         type: t.type,
@@ -383,7 +383,7 @@ async function executeAgenticAction(userId, action) {
       const tx = await prisma.transaction.create({
         data: {
           userId,
-          type: txType,
+          type: txType.toLowerCase(),
           amount,
           category,
           description,
