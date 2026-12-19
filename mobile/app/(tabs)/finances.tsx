@@ -1,7 +1,9 @@
+import * as DocumentPicker from 'expo-document-picker';
 import { useFocusEffect } from 'expo-router';
 import {
   Check,
   Edit3,
+  FileText,
   Plus,
   Repeat,
   Target,
@@ -42,7 +44,12 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { api, ApiError } from '../../services/api';
-import type { Budget, SavingsGoal, Transaction } from '../../types/api';
+import type {
+  Budget,
+  ExtractedTransaction,
+  SavingsGoal,
+  Transaction,
+} from '../../types/api';
 import {
   formatCurrency,
   formatDateShort,
@@ -99,6 +106,17 @@ export default function FinancesScreen() {
   const [goalTarget, setGoalTarget] = useState('');
   const [goalCurrent, setGoalCurrent] = useState('');
   const [savingGoal, setSavingGoal] = useState(false);
+
+  // PDF Import Modal
+  const [importingPdf, setImportingPdf] = useState(false);
+  const [confirmingPdf, setConfirmingPdf] = useState(false);
+  const [pdfModalVisible, setPdfModalVisible] = useState(false);
+  const [pdfFileName, setPdfFileName] = useState<string | null>(null);
+  const [extractedTxs, setExtractedTxs] = useState<ExtractedTransaction[]>([]);
+  const [pdfSummary, setPdfSummary] = useState<{
+    totalIncome: number;
+    totalExpenses: number;
+  } | null>(null);
 
   const [error, setError] = useState<string | null>(null);
   const hasLoadedRef = useRef(false);
@@ -330,6 +348,79 @@ export default function FinancesScreen() {
     }
   };
 
+  // PDF Import
+  const handleImportPdf = async () => {
+    setError(null);
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'application/pdf',
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      setImportingPdf(true);
+      try {
+        const res = await api.uploadBankStatement({
+          uri: asset.uri,
+          name: asset.name,
+          mimeType: asset.mimeType || 'application/pdf',
+          file: (asset as unknown as { file?: File }).file,
+        });
+        setPdfFileName(res.fileName || asset.name);
+        setExtractedTxs(res.extractedTransactions || []);
+        setPdfSummary(
+          res.summary
+            ? {
+                totalIncome: res.summary.totalIncome || 0,
+                totalExpenses: res.summary.totalExpenses || 0,
+              }
+            : null
+        );
+        setPdfModalVisible(true);
+        triggerHaptic('success');
+      } catch (err) {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'Could not parse PDF bank statement.'
+        );
+      } finally {
+        setImportingPdf(false);
+      }
+    } catch {
+      setError('Unable to open document picker.');
+    }
+  };
+
+  const handleConfirmPdf = async () => {
+    if (extractedTxs.length === 0) return;
+    setConfirmingPdf(true);
+    setError(null);
+    try {
+      await api.confirmBankStatement(extractedTxs);
+      triggerHaptic('success');
+      setPdfModalVisible(false);
+      setExtractedTxs([]);
+      setPdfSummary(null);
+      setPdfFileName(null);
+      bumpDashboard();
+      await loadAll(true);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not import extracted transactions.'
+      );
+    } finally {
+      setConfirmingPdf(false);
+    }
+  };
+
+  const removeExtractedTx = (index: number) => {
+    triggerHaptic('light');
+    setExtractedTxs((prev) => prev.filter((_, i) => i !== index));
+  };
+
   return (
     <SafeAreaView
       edges={['top']}
@@ -337,22 +428,46 @@ export default function FinancesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <Text style={[Typography.title1, { color: colors.text }]}>Finances</Text>
-        <Pressable
-          onPress={() => {
-            if (activeTab === 'transactions') openNewTx();
-            else if (activeTab === 'budgets') openEditBudget();
-            else openNewGoal();
-          }}
-          style={[styles.addBtn, { backgroundColor: colors.primary }]}>
-          <Plus size={18} color={Palette.navy950} />
-          <Text style={[Typography.caption, { color: Palette.navy950, fontWeight: '700' }]}>
-            {activeTab === 'transactions'
-              ? 'Add'
-              : activeTab === 'budgets'
-                ? 'Set Budget'
-                : 'New Goal'}
-          </Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          {activeTab === 'transactions' && (
+            <Pressable
+              onPress={handleImportPdf}
+              disabled={importingPdf}
+              style={[
+                styles.importBtn,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.border,
+                  opacity: importingPdf ? 0.7 : 1,
+                },
+              ]}>
+              {importingPdf ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <FileText size={16} color={colors.primary} />
+              )}
+              <Text style={[Typography.caption, { color: colors.text, fontWeight: '600' }]}>
+                {importingPdf ? 'Parsing...' : 'Import PDF'}
+              </Text>
+            </Pressable>
+          )}
+          <Pressable
+            onPress={() => {
+              if (activeTab === 'transactions') openNewTx();
+              else if (activeTab === 'budgets') openEditBudget();
+              else openNewGoal();
+            }}
+            style={[styles.addBtn, { backgroundColor: colors.primary }]}>
+            <Plus size={18} color={Palette.navy950} />
+            <Text style={[Typography.caption, { color: Palette.navy950, fontWeight: '700' }]}>
+              {activeTab === 'transactions'
+                ? 'Add'
+                : activeTab === 'budgets'
+                  ? 'Set Budget'
+                  : 'New Goal'}
+            </Text>
+          </Pressable>
+        </View>
       </View>
 
       {/* Segmented Switch */}
@@ -982,6 +1097,140 @@ export default function FinancesScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* PDF Import Preview Modal */}
+      <Modal
+        visible={pdfModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          if (!confirmingPdf) setPdfModalVisible(false);
+        }}>
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalSheet,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}>
+            <View style={styles.modalHeader}>
+              <View style={{ flex: 1, paddingRight: Spacing.sm }}>
+                <Text style={[Typography.title2, { color: colors.text }]}>
+                  Review Imported Statement
+                </Text>
+                {pdfFileName ? (
+                  <Text
+                    style={[Typography.micro, { color: colors.textMuted, marginTop: 2 }]}
+                    numberOfLines={1}>
+                    {pdfFileName}
+                  </Text>
+                ) : null}
+              </View>
+              <Pressable
+                onPress={() => !confirmingPdf && setPdfModalVisible(false)}>
+                <X size={20} color={colors.textMuted} />
+              </Pressable>
+            </View>
+
+            {pdfSummary && (
+              <View
+                style={[
+                  styles.pdfSummaryRow,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.border,
+                  },
+                ]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={[Typography.micro, { color: colors.textMuted }]}>
+                    INCOME
+                  </Text>
+                  <Text style={[Typography.bodyMedium, { color: colors.success, fontWeight: '700' }]}>
+                    +{formatCurrency(pdfSummary.totalIncome)}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[Typography.micro, { color: colors.textMuted }]}>
+                    EXPENSES
+                  </Text>
+                  <Text style={[Typography.bodyMedium, { color: colors.danger, fontWeight: '700' }]}>
+                    -{formatCurrency(pdfSummary.totalExpenses)}
+                  </Text>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={[Typography.micro, { color: colors.textMuted }]}>
+                    FOUND
+                  </Text>
+                  <Text style={[Typography.bodyMedium, { color: colors.text, fontWeight: '700' }]}>
+                    {extractedTxs.length}
+                  </Text>
+                </View>
+              </View>
+            )}
+
+            <ScrollView
+              style={styles.pdfList}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ gap: Spacing.sm }}>
+              {extractedTxs.length === 0 ? (
+                <Text
+                  style={[
+                    Typography.body,
+                    { color: colors.textMuted, textAlign: 'center', paddingVertical: Spacing.xl },
+                  ]}>
+                  No transactions remaining to import.
+                </Text>
+              ) : (
+                extractedTxs.map((tx, idx) => (
+                  <View
+                    key={`${tx.date}-${tx.description}-${idx}`}
+                    style={[
+                      styles.pdfTxRow,
+                      {
+                        backgroundColor: colors.surfaceSubtle,
+                        borderColor: colors.borderSubtle,
+                      },
+                    ]}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Text
+                        style={[Typography.bodyMedium, { color: colors.text }]}
+                        numberOfLines={1}>
+                        {tx.description}
+                      </Text>
+                      <Text style={[Typography.micro, { color: colors.textMuted }]}>
+                        {tx.category} · {formatDateShort(tx.date)}
+                      </Text>
+                    </View>
+                    <Text
+                      style={[
+                        Typography.bodyMedium,
+                        {
+                          color: tx.type === 'income' ? colors.success : colors.danger,
+                          fontWeight: '700',
+                        },
+                      ]}>
+                      {tx.type === 'income' ? '+' : '-'}
+                      {formatCurrency(tx.amount, true)}
+                    </Text>
+                    <Pressable
+                      onPress={() => removeExtractedTx(idx)}
+                      hitSlop={8}>
+                      <Trash2 size={15} color={colors.textMuted} />
+                    </Pressable>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+
+            <PrimaryButton
+              label={`Confirm & Import ${extractedTxs.length} Transaction${extractedTxs.length === 1 ? '' : 's'}`}
+              onPress={handleConfirmPdf}
+              loading={confirmingPdf}
+              disabled={extractedTxs.length === 0}
+              icon={<Check size={17} color={Palette.navy950} />}
+            />
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -995,6 +1244,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingTop: Spacing.sm,
     paddingBottom: Spacing.md,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  importBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
   },
   addBtn: {
     flexDirection: 'row',
@@ -1099,5 +1362,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  pdfSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: Spacing.md,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+    gap: Spacing.md,
+  },
+  pdfList: {
+    maxHeight: 320,
+  },
+  pdfTxRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 10,
+    borderRadius: Radii.md,
+    borderWidth: 1,
   },
 });

@@ -2,8 +2,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import {
   ArrowDownLeft,
+  ArrowRight,
   ArrowUpRight,
   MessageCircle,
+  Mic,
   Repeat,
   Sparkles,
   Target,
@@ -95,6 +97,10 @@ export default function DashboardScreen() {
   const safeToSpend =
     data?.safeToSpendToday ??
     Math.max(0, Math.round((data?.availableBalance ?? 0) / Math.max(1, daysLeft)));
+  const dailyBurn = Math.round(
+    (data?.totalExpenses ?? 0) / Math.max(1, new Date().getDate())
+  );
+  const isOverPace = dailyBurn > safeToSpend;
 
   const firstName = user?.name?.split(' ')[0] || 'there';
 
@@ -243,8 +249,42 @@ export default function DashboardScreen() {
               </View>
             </LinearGradient>
 
+            {/* Inline Ask Nemo Prompt Bar */}
+            <Pressable
+              onPress={() => {
+                triggerHaptic('light');
+                router.push('/(tabs)/nemo');
+              }}
+              style={[
+                styles.askNemoBar,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                },
+              ]}>
+              <NemoMascot expression="happy" size={28} />
+              <Text
+                style={[
+                  Typography.body,
+                  { color: colors.textMuted, flex: 1 },
+                ]}
+                numberOfLines={1}>
+                Ask Nemo about your money...
+              </Text>
+              <View style={styles.askNemoBarIcons}>
+                <View
+                  style={[
+                    styles.askNemoIconPill,
+                    { backgroundColor: colors.primarySoft },
+                  ]}>
+                  <Mic size={15} color={colors.primary} />
+                </View>
+                <ArrowRight size={16} color={colors.textMuted} />
+              </View>
+            </Pressable>
+
             {/* Nemo AI Insight Card */}
-            {topInsight && (
+            {(topInsight || data.totalExpenses > 0) && (
               <Pressable
                 onPress={() => {
                   triggerHaptic('light');
@@ -253,13 +293,14 @@ export default function DashboardScreen() {
                 <Card
                   style={{
                     borderColor:
-                      topInsight.severity === 'warning' ||
-                      topInsight.severity === 'critical'
+                      topInsight?.severity === 'warning' ||
+                      topInsight?.severity === 'critical' ||
+                      isOverPace
                         ? colors.warning
                         : colors.secondary,
                     backgroundColor:
-                      topInsight.severity === 'warning' ||
-                      topInsight.severity === 'critical'
+                      topInsight?.severity === 'warning' ||
+                      topInsight?.severity === 'critical'
                         ? colors.warningSoft
                         : colors.secondarySoft,
                     gap: Spacing.sm,
@@ -269,20 +310,53 @@ export default function DashboardScreen() {
                       <Sparkles
                         size={16}
                         color={
-                          topInsight.severity === 'warning'
+                          topInsight?.severity === 'warning' || isOverPace
                             ? colors.warning
                             : colors.secondary
                         }
                       />
                       <Text style={[Typography.title3, { color: colors.text }]}>
-                        {topInsight.title}
+                        {topInsight ? topInsight.title : 'Nemo AI Insight'}
                       </Text>
                     </View>
                     <MessageCircle size={16} color={colors.textMuted} />
                   </View>
-                  <Text style={[Typography.body, { color: colors.textSecondary }]}>
-                    {topInsight.description}
-                  </Text>
+                  {topInsight ? (
+                    <Text style={[Typography.body, { color: colors.textSecondary }]}>
+                      {topInsight.description}
+                    </Text>
+                  ) : null}
+                  <View
+                    style={[
+                      styles.paceBanner,
+                      {
+                        backgroundColor: isOverPace
+                          ? 'rgba(245, 158, 11, 0.14)'
+                          : 'rgba(16, 185, 129, 0.12)',
+                        borderColor: isOverPace
+                          ? 'rgba(245, 158, 11, 0.35)'
+                          : 'rgba(16, 185, 129, 0.3)',
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        Typography.micro,
+                        {
+                          color: isOverPace ? colors.warning : colors.success,
+                          fontWeight: '700',
+                        },
+                      ]}>
+                      DAILY PACE HEADS-UP
+                    </Text>
+                    <Text
+                      style={[
+                        Typography.caption,
+                        { color: colors.text, fontWeight: '600' },
+                      ]}>
+                      Spending ~{formatCurrency(dailyBurn)}/day · Safe limit is{' '}
+                      {formatCurrency(safeToSpend)}/day
+                    </Text>
+                  </View>
                 </Card>
               </Pressable>
             )}
@@ -761,6 +835,35 @@ const styles = StyleSheet.create({
   },
   netWorthRow: {
     marginTop: Spacing.md,
+  },
+  askNemoBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 10,
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+  },
+  askNemoBarIcons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  askNemoIconPill: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  paceBanner: {
+    marginTop: 2,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    gap: 2,
   },
   cardHeader: {
     flexDirection: 'row',
