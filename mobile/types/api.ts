@@ -145,7 +145,10 @@ export interface NemoConversation {
   title: string;
   createdAt: string;
   updatedAt: string;
-  lastMessage?: string;
+  lastMessage?:
+    | string
+    | { content?: string; role?: string; createdAt?: string }
+    | null;
 }
 
 export interface NemoActionTaken {

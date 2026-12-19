@@ -220,6 +220,7 @@ export const CategoryColors: Record<string, string> = {
   Groceries: '#A1A1AA',
   Dining: '#D4D4D8',
   Transport: '#71717A',
+  Transportation: '#71717A',
   Utilities: '#D4D4D8',
   Subscriptions: '#A1A1AA',
   Entertainment: '#71717A',
@@ -240,6 +241,7 @@ export function getCategoryColor(category: string): string {
 export const EXPENSE_CATEGORIES = [
   'Housing',
   'Food',
+  'Dining',
   'Transport',
   'Utilities',
   'Subscriptions',

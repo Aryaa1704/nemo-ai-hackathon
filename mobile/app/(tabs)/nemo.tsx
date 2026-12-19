@@ -77,6 +77,7 @@ export default function NemoCompanionScreen() {
   });
 
   const listRef = useRef<FlatList<NemoMessage>>(null);
+  const loadedOnceRef = useRef(false);
 
   const loadConversations = useCallback(async () => {
     setLoadingHistory(true);
@@ -84,7 +85,7 @@ export default function NemoCompanionScreen() {
       const res = await api.getConversations();
       const convs = res.conversations || [];
       setConversations(convs);
-      if (convs.length > 0 && !activeConversationId) {
+      if (convs.length > 0) {
         const latest = convs[0];
         setActiveConversationId(latest.id);
         const detail = await api.getConversation(latest.id);
@@ -95,10 +96,13 @@ export default function NemoCompanionScreen() {
     } finally {
       setLoadingHistory(false);
     }
-  }, [activeConversationId]);
+  }, []);
 
   useEffect(() => {
-    loadConversations();
+    if (!loadedOnceRef.current) {
+      loadedOnceRef.current = true;
+      loadConversations();
+    }
     return () => {
       Speech.stop();
     };
@@ -197,7 +201,9 @@ export default function NemoCompanionScreen() {
       };
 
       setMessages((prev) => [...prev, botMsg]);
-      setExpression(res.expression || 'happy');
+      const nextExpr =
+        res.expression && res.expression !== 'thinking' ? res.expression : 'happy';
+      setExpression(nextExpr);
 
       if (res.updatedDashboard || res.actionTaken) {
         bumpDashboard();
@@ -566,13 +572,19 @@ export default function NemoCompanionScreen() {
                         style={[Typography.bodyMedium, { color: colors.text }]}>
                         {item.title || 'Financial Chat'}
                       </Text>
-                      {item.lastMessage ? (
-                        <Text
-                          numberOfLines={1}
-                          style={[Typography.micro, { color: colors.textMuted }]}>
-                          {item.lastMessage}
-                        </Text>
-                      ) : null}
+                      {(() => {
+                        const preview =
+                          typeof item.lastMessage === 'string'
+                            ? item.lastMessage
+                            : item.lastMessage?.content || '';
+                        return preview ? (
+                          <Text
+                            numberOfLines={1}
+                            style={[Typography.micro, { color: colors.textMuted }]}>
+                            {preview}
+                          </Text>
+                        ) : null;
+                      })()}
                     </View>
                     <Pressable
                       onPress={() => handleDeleteConversation(item.id)}

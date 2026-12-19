@@ -247,7 +247,7 @@ async function callAIWaterfall(messages, options = { temperature: 0.3, jsonMode:
 
 function formatMoney(num) {
   const n = Number(num) || 0;
-  return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return '$' + n.toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 
 async function loadUserFinancialContext(userId) {

@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -9,7 +9,7 @@ import {
   Target,
   TrendingUp,
 } from 'lucide-react-native';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -51,12 +51,18 @@ export default function DashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const inFlightRef = useRef(false);
+  const hasDataRef = useRef(false);
+
   const loadDashboard = useCallback(async (isRefresh = false) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     if (isRefresh) setRefreshing(true);
-    else setLoading((prev) => (data ? prev : true));
+    else if (!hasDataRef.current) setLoading(true);
     setError(null);
     try {
       const res = await api.getDashboard();
+      hasDataRef.current = true;
       setData(res);
     } catch (err) {
       setError(
@@ -65,16 +71,15 @@ export default function DashboardScreen() {
           : 'Unable to load dashboard right now.'
       );
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
       setRefreshing(false);
     }
-  }, [data]);
+  }, []);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadDashboard(false);
-    }, [loadDashboard, dashboardVersion])
-  );
+  useEffect(() => {
+    loadDashboard(false);
+  }, [loadDashboard, dashboardVersion]);
 
   const topInsight = data?.insights?.[0];
   const split = data?.paycheckSplit || { needs: 0, wants: 0, savings: 0 };

@@ -11,6 +11,12 @@ const router = express.Router();
 router.use(authMiddleware);
 
 const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const formatMoney = (n) =>
+  '$' +
+  round2(n).toLocaleString('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
 function generateInsights({
   totalIncome,
@@ -31,8 +37,8 @@ function generateInsights({
     const diff = round2(top.amount - top.budgetLimit);
     insights.push({
       id: `over-budget-${top.category.toLowerCase()}`,
-      title: `${top.category} is \$${diff} over budget`,
-      description: `You've spent \$${round2(top.amount)} vs. your \$${round2(top.budgetLimit)} ${top.category} limit this month.`,
+      title: `${top.category} is ${formatMoney(diff)} over budget`,
+      description: `You've spent ${formatMoney(top.amount)} vs. your ${formatMoney(top.budgetLimit)} ${top.category} limit this month.`,
       severity: 'warning',
     });
   }
@@ -44,7 +50,7 @@ function generateInsights({
       insights.push({
         id: 'healthy-savings-rate',
         title: `Strong ${rate}% savings rate`,
-        description: `You're keeping \$${round2(net)} of your monthly income after expenses.`,
+        description: `You're keeping ${formatMoney(net)} of your monthly income after expenses.`,
         severity: 'positive',
       });
     } else if (rate < 10 && totalExpenses > 0) {
@@ -62,7 +68,7 @@ function generateInsights({
     insights.push({
       id: 'recurring-subscriptions',
       title: `${subscriptions.length} active recurring bills`,
-      description: `Your tracked subscriptions and recurring bills total \$${round2(subTotal)}/month.`,
+      description: `Your tracked subscriptions and recurring bills total ${formatMoney(subTotal)}/month.`,
       severity: 'info',
     });
   }
@@ -78,7 +84,7 @@ function generateInsights({
       insights.push({
         id: `goal-progress-${closest.id}`,
         title: `${closest.title}: ${pct}% funded`,
-        description: `\$${round2(closest.currentAmount)} saved toward your \$${round2(closest.targetAmount)} target.`,
+        description: `${formatMoney(closest.currentAmount)} saved toward your ${formatMoney(closest.targetAmount)} target.`,
         severity: pct >= 75 ? 'positive' : 'info',
       });
     }
@@ -88,7 +94,7 @@ function generateInsights({
     insights.push({
       id: 'debt-opportunity',
       title: 'Debt payoff opportunity',
-      description: `With \$${round2(currentSavings)} in savings, an extra payment toward your \$${round2(existingDebt)} debt could save on interest.`,
+      description: `With ${formatMoney(currentSavings)} in savings, an extra payment toward your ${formatMoney(existingDebt)} debt could save on interest.`,
       severity: 'info',
     });
   }

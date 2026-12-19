@@ -27,7 +27,7 @@ import {
   PrimaryButton,
   triggerHaptic,
 } from '../../components/ui/Primitives';
-import { Palette, Radii, Spacing, Typography } from '../../constants/theme';
+import { Radii, Spacing, Typography } from '../../constants/theme';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { api, ApiError } from '../../services/api';
@@ -71,6 +71,10 @@ export default function SettingsScreen() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [clearingChats, setClearingChats] = useState(false);
   const [sendingTestAlert, setSendingTestAlert] = useState(false);
+  const [testAlertStatus, setTestAlertStatus] = useState<{
+    sent: boolean;
+    message: string;
+  } | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -126,14 +130,14 @@ export default function SettingsScreen() {
 
   const handleSendTestAlert = async () => {
     setSendingTestAlert(true);
-    setStatusMessage(null);
+    setTestAlertStatus(null);
     triggerHaptic('light');
     try {
       const result = await sendTestNotification();
       if (result.sent) {
         triggerHaptic('success');
       }
-      setStatusMessage(result.message);
+      setTestAlertStatus({ sent: result.sent, message: result.message });
     } finally {
       setSendingTestAlert(false);
     }
@@ -322,7 +326,12 @@ export default function SettingsScreen() {
             label="Save Changes"
             onPress={handleSaveProfile}
             loading={savingProfile}
-            icon={<Check size={17} color={Palette.navy950} />}
+            icon={
+              <Check
+                size={17}
+                color={colors.mode === 'dark' ? '#09090B' : '#FFFFFF'}
+              />
+            }
           />
         </Card>
 
@@ -386,6 +395,33 @@ export default function SettingsScreen() {
             variant="outline"
             icon={<Bell size={16} color={colors.secondary} />}
           />
+
+          {testAlertStatus ? (
+            <View
+              style={[
+                styles.inlineFeedback,
+                {
+                  backgroundColor: testAlertStatus.sent
+                    ? colors.primarySoft
+                    : colors.surfaceSubtle,
+                  borderColor: testAlertStatus.sent
+                    ? colors.primary
+                    : colors.border,
+                },
+              ]}>
+              <Text
+                style={[
+                  Typography.caption,
+                  {
+                    color: testAlertStatus.sent
+                      ? colors.primary
+                      : colors.textSecondary,
+                  },
+                ]}>
+                {testAlertStatus.message}
+              </Text>
+            </View>
+          ) : null}
         </Card>
 
         {/* Chats & Privacy */}
@@ -466,5 +502,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  inlineFeedback: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radii.md,
+    borderWidth: 1,
   },
 });

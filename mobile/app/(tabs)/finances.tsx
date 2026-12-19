@@ -8,7 +8,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react-native';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -46,6 +46,14 @@ import type { Budget, SavingsGoal, Transaction } from '../../types/api';
 import { formatCurrency, formatDateShort, formatPercent } from '../../utils/format';
 
 type SectionTab = 'transactions' | 'budgets' | 'goals';
+
+const CATEGORY_ALIASES: Record<string, string> = {
+  Transportation: 'Transport',
+};
+
+function normalizeCategory(category: string): string {
+  return CATEGORY_ALIASES[category] || category;
+}
 
 export default function FinancesScreen() {
   const { colors } = useTheme();
@@ -88,10 +96,14 @@ export default function FinancesScreen() {
   const [savingGoal, setSavingGoal] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
+  const hasLoadedRef = useRef(false);
+  const inFlightRef = useRef(false);
 
   const loadAll = useCallback(async (isRefresh = false) => {
+    if (inFlightRef.current && !isRefresh) return;
+    inFlightRef.current = true;
     if (isRefresh) setRefreshing(true);
-    else setLoading((prev) => (transactions.length > 0 ? prev : true));
+    else if (!hasLoadedRef.current) setLoading(true);
     setError(null);
     try {
       const [txRes, budRes, goalRes] = await Promise.all([
@@ -102,13 +114,15 @@ export default function FinancesScreen() {
       setTransactions(txRes.transactions || []);
       setBudgets(budRes.budgets || []);
       setGoals(goalRes.goals || []);
+      hasLoadedRef.current = true;
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load finances.');
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
       setRefreshing(false);
     }
-  }, [transactions.length]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -118,14 +132,21 @@ export default function FinancesScreen() {
 
   const categoriesAvailable = useMemo(() => {
     const set = new Set<string>(['All']);
-    transactions.forEach((t) => set.add(t.category));
+    transactions
+      .filter((t) => typeFilter === 'all' || t.type === typeFilter)
+      .forEach((t) => set.add(normalizeCategory(t.category)));
     return Array.from(set);
-  }, [transactions]);
+  }, [transactions, typeFilter]);
 
   const filteredTransactions = useMemo(() => {
     return transactions.filter((t) => {
       if (typeFilter !== 'all' && t.type !== typeFilter) return false;
-      if (categoryFilter !== 'All' && t.category !== categoryFilter) return false;
+      if (
+        categoryFilter !== 'All' &&
+        normalizeCategory(t.category) !== categoryFilter
+      ) {
+        return false;
+      }
       return true;
     });
   }, [transactions, typeFilter, categoryFilter]);
@@ -135,7 +156,8 @@ export default function FinancesScreen() {
     transactions
       .filter((t) => t.type === 'expense')
       .forEach((t) => {
-        map[t.category] = (map[t.category] || 0) + Number(t.amount || 0);
+        const key = normalizeCategory(t.category);
+        map[key] = (map[key] || 0) + Number(t.amount || 0);
       });
     return map;
   }, [transactions]);
@@ -404,7 +426,10 @@ export default function FinancesScreen() {
                 return (
                   <Pressable
                     key={t}
-                    onPress={() => setTypeFilter(t)}
+                    onPress={() => {
+                      setTypeFilter(t);
+                      setCategoryFilter('All');
+                    }}
                     style={[
                       styles.filterChip,
                       {
@@ -529,7 +554,8 @@ export default function FinancesScreen() {
               </Card>
             ) : (
               budgets.map((b) => {
-                const spent = b.spent ?? spentByCategory[b.category] ?? 0;
+                const normalizedBudgetCat = normalizeCategory(b.category);
+                const spent = b.spent ?? spentByCategory[normalizedBudgetCat] ?? 0;
                 const pct = formatPercent(spent, b.monthlyLimit);
                 const over = spent > b.monthlyLimit;
                 return (
@@ -1039,6 +1065,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: Spacing.xl,
     gap: Spacing.md,
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
   },
   modalHeader: {
     flexDirection: 'row',
