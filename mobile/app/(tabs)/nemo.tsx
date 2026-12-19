@@ -18,6 +18,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -43,6 +44,13 @@ const QUICK_PROMPTS = [
   'Log ₹250 lunch at Sweetgreen',
   'Set Food budget to ₹10,000',
   'Where can I save ₹5,000/mo?',
+];
+
+const FOLLOW_UP_PROMPTS = [
+  'Can I afford a ₹50,000 Goa trip?',
+  'How much can I spend today?',
+  'Add ₹250 for Coffee',
+  'Where am I spending most?',
 ];
 
 export default function NemoCompanionScreen() {
@@ -430,6 +438,32 @@ export default function NemoCompanionScreen() {
           </View>
         ) : null}
 
+        {!input.trim() && !sending ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.followUpRow}
+            style={styles.followUpScroll}>
+            {FOLLOW_UP_PROMPTS.map((prompt) => (
+              <Pressable
+                key={prompt}
+                onPress={() => handleSend(prompt)}
+                style={[
+                  styles.followUpChip,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderColor: colors.border,
+                  },
+                ]}>
+                <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                  {prompt}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
+
         {/* Input Bar */}
         <View
           style={[
@@ -694,6 +728,21 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
     padding: Spacing.sm,
     borderRadius: Radii.md,
+    borderWidth: 1,
+  },
+  followUpScroll: {
+    flexGrow: 0,
+  },
+  followUpRow: {
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.sm,
+    gap: 8,
+    alignItems: 'center',
+  },
+  followUpChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radii.pill,
     borderWidth: 1,
   },
   inputBar: {

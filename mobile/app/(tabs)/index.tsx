@@ -19,6 +19,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import Svg, { Circle, G } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NemoMascot } from '../../components/nemo/NemoMascot';
@@ -376,43 +377,159 @@ export default function DashboardScreen() {
                   No expenses logged yet this month.
                 </Text>
               ) : (
-                data.expenseBreakdown.map((item) => {
-                  const hasBudget = item.budgetLimit > 0;
-                  const pct = hasBudget
-                    ? Math.max(0, Math.round((item.amount / item.budgetLimit) * 100))
-                    : formatPercent(item.amount, Math.max(1, data.totalExpenses));
-                  const isOver = hasBudget && pct >= 100;
-                  const isWarning = hasBudget && pct >= 85 && pct < 100;
-                  const barColor = isOver
-                    ? '#EF4444'
-                    : isWarning
-                      ? '#F59E0B'
-                      : isDark
-                        ? '#E4E4E7'
-                        : colors.text;
-                  const amountColor = isOver
-                    ? '#EF4444'
-                    : isWarning
-                      ? '#F59E0B'
-                      : colors.textSecondary;
+                <>
+                  {/* 120x120 SVG Donut Chart + Compact Legend */}
+                  {(() => {
+                    const topCategories = [...data.expenseBreakdown]
+                      .sort((a, b) => b.amount - a.amount)
+                      .slice(0, 5);
+                    const chartTotal = Math.max(
+                      1,
+                      data.totalExpenses ||
+                        topCategories.reduce((sum, c) => sum + c.amount, 0)
+                    );
+                    const segmentPalette = [
+                      colors.primary,
+                      colors.secondary,
+                      colors.accent,
+                      isDark ? '#E4E4E7' : '#18181B',
+                      isDark ? '#71717A' : '#94A3B8',
+                    ];
+                    const size = 120;
+                    const strokeWidth = 14;
+                    const radius = (size - strokeWidth) / 2;
+                    const circumference = 2 * Math.PI * radius;
+                    let cumulativeOffset = 0;
 
-                  return (
-                    <View key={item.category} style={{ gap: 6 }}>
-                      <View style={styles.breakdownRow}>
-                        <Text style={[Typography.bodyMedium, { color: colors.text }]}>
-                          {item.category}
-                        </Text>
-                        <Text style={[Typography.caption, { color: amountColor }]}>
-                          {formatCurrency(item.amount)}
-                          {hasBudget
-                            ? ` / ${formatCurrency(item.budgetLimit)} (${pct}%)`
-                            : ` (${pct}%)`}
-                        </Text>
+                    return (
+                      <View style={styles.donutRow}>
+                        <View style={styles.donutWrap}>
+                          <Svg width={size} height={size}>
+                            <Circle
+                              cx={size / 2}
+                              cy={size / 2}
+                              r={radius}
+                              stroke={colors.surfaceHighlight}
+                              strokeWidth={strokeWidth}
+                              fill="none"
+                            />
+                            <G rotation="-90" origin={`${size / 2}, ${size / 2}`}>
+                              {topCategories.map((cat, idx) => {
+                                const ratio = Math.max(0, cat.amount / chartTotal);
+                                const rawLen = ratio * circumference;
+                                const gap = topCategories.length > 1 ? 2 : 0;
+                                const segLen = Math.max(0, rawLen - gap);
+                                const offset = cumulativeOffset;
+                                cumulativeOffset += rawLen;
+                                if (segLen <= 0) return null;
+                                return (
+                                  <Circle
+                                    key={cat.category}
+                                    cx={size / 2}
+                                    cy={size / 2}
+                                    r={radius}
+                                    stroke={segmentPalette[idx % segmentPalette.length]}
+                                    strokeWidth={strokeWidth}
+                                    strokeDasharray={`${segLen} ${circumference}`}
+                                    strokeDashoffset={-offset}
+                                    strokeLinecap="butt"
+                                    fill="none"
+                                  />
+                                );
+                              })}
+                            </G>
+                          </Svg>
+                          <View style={styles.donutCenter} pointerEvents="none">
+                            <Text style={[Typography.micro, { color: colors.textMuted }]}>
+                              TOTAL
+                            </Text>
+                            <Text
+                              numberOfLines={1}
+                              adjustsFontSizeToFit
+                              style={[
+                                Typography.title3,
+                                { color: colors.text, fontSize: 14, maxWidth: 82 },
+                              ]}>
+                              {formatCurrency(data.totalExpenses)}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.donutLegend}>
+                          {topCategories.map((cat, idx) => {
+                            const pct = formatPercent(cat.amount, chartTotal);
+                            return (
+                              <View key={cat.category} style={styles.legendItem}>
+                                <View
+                                  style={[
+                                    styles.dot,
+                                    {
+                                      backgroundColor:
+                                        segmentPalette[idx % segmentPalette.length],
+                                    },
+                                  ]}
+                                />
+                                <Text
+                                  numberOfLines={1}
+                                  style={[
+                                    Typography.caption,
+                                    { color: colors.textSecondary, flex: 1 },
+                                  ]}>
+                                  {cat.category}
+                                </Text>
+                                <Text
+                                  style={[
+                                    Typography.caption,
+                                    { color: colors.text, fontWeight: '600' },
+                                  ]}>
+                                  {pct}%
+                                </Text>
+                              </View>
+                            );
+                          })}
+                        </View>
                       </View>
-                      <ProgressBar progress={pct} color={barColor} height={8} />
-                    </View>
-                  );
-                })
+                    );
+                  })()}
+
+                  {data.expenseBreakdown.map((item) => {
+                    const hasBudget = item.budgetLimit > 0;
+                    const pct = hasBudget
+                      ? Math.max(0, Math.round((item.amount / item.budgetLimit) * 100))
+                      : formatPercent(item.amount, Math.max(1, data.totalExpenses));
+                    const isOver = hasBudget && pct >= 100;
+                    const isWarning = hasBudget && pct >= 85 && pct < 100;
+                    const barColor = isOver
+                      ? '#EF4444'
+                      : isWarning
+                        ? '#F59E0B'
+                        : isDark
+                          ? '#E4E4E7'
+                          : colors.text;
+                    const amountColor = isOver
+                      ? '#EF4444'
+                      : isWarning
+                        ? '#F59E0B'
+                        : colors.textSecondary;
+
+                    return (
+                      <View key={item.category} style={{ gap: 6 }}>
+                        <View style={styles.breakdownRow}>
+                          <Text style={[Typography.bodyMedium, { color: colors.text }]}>
+                            {item.category}
+                          </Text>
+                          <Text style={[Typography.caption, { color: amountColor }]}>
+                            {formatCurrency(item.amount)}
+                            {hasBudget
+                              ? ` / ${formatCurrency(item.budgetLimit)} (${pct}%)`
+                              : ` (${pct}%)`}
+                          </Text>
+                        </View>
+                        <ProgressBar progress={pct} color={barColor} height={8} />
+                      </View>
+                    );
+                  })}
+                </>
               )}
             </Card>
 
@@ -681,6 +798,32 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
+  },
+  donutRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.lg,
+    paddingBottom: Spacing.xs,
+  },
+  donutWrap: {
+    width: 120,
+    height: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  donutCenter: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  donutLegend: {
+    flex: 1,
+    gap: 6,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   breakdownRow: {
     flexDirection: 'row',

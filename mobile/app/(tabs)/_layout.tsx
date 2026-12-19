@@ -2,11 +2,10 @@ import { Tabs } from 'expo-router';
 import {
   LayoutDashboard,
   Settings,
-  Sparkles,
   Wallet,
 } from 'lucide-react-native';
 import React from 'react';
-import { Platform } from 'react-native';
+import { Image, Platform, StyleSheet, View } from 'react-native';
 
 import { useTheme } from '../../context/ThemeContext';
 
@@ -26,6 +25,7 @@ export default function TabLayout() {
           height: Platform.OS === 'ios' ? 88 : 76,
           paddingBottom: Platform.OS === 'ios' ? 24 : 12,
           paddingTop: 10,
+          overflow: 'visible',
         },
         tabBarLabelStyle: {
           fontSize: 11,
@@ -54,8 +54,24 @@ export default function TabLayout() {
         name="nemo"
         options={{
           title: 'Nemo AI',
-          tabBarIcon: ({ color, size }) => (
-            <Sparkles size={size - 2} color={color} />
+          tabBarIcon: ({ focused }) => (
+            <View style={styles.nemoAnchor}>
+              <View
+                style={[
+                  styles.nemoBadge,
+                  {
+                    backgroundColor: focused ? colors.primarySoft : colors.surface,
+                    borderColor: focused ? colors.primary : colors.border,
+                    shadowColor: colors.cardShadow,
+                  },
+                ]}>
+                <Image
+                  source={require('../../assets/nemo/nemo-primary.png')}
+                  style={styles.nemoAvatar}
+                  resizeMode="cover"
+                />
+              </View>
+            </View>
           ),
         }}
       />
@@ -71,3 +87,31 @@ export default function TabLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  nemoAnchor: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nemoBadge: {
+    position: 'absolute',
+    top: -18,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  nemoAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+  },
+});

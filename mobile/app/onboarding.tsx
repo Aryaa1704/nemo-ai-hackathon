@@ -97,6 +97,13 @@ const GOAL_OPTIONS = [
   'Retirement',
 ];
 
+const PDF_PARSING_STEPS = [
+  { label: 'Reading PDF pages', threshold: 40 },
+  { label: 'Finding transactions', threshold: 55 },
+  { label: 'Sorting into categories', threshold: 75 },
+  { label: 'Building your summary', threshold: 100 },
+];
+
 export default function OnboardingScreen() {
   const router = useRouter();
   const { colors } = useTheme();
@@ -864,11 +871,59 @@ export default function OnboardingScreen() {
                 />
 
                 {uploadingPdf && (
-                  <View style={{ gap: 6 }}>
+                  <View style={styles.pdfChecklistWrap}>
                     <ProgressBar progress={uploadProgress} color={colors.secondary} />
-                    <Text style={[Typography.micro, { color: colors.textMuted }]}>
-                      Extracting transactions... {uploadProgress}%
-                    </Text>
+                    <View style={styles.pdfChecklist}>
+                      {PDF_PARSING_STEPS.map((item, index) => {
+                        const prevThreshold =
+                          index === 0 ? 0 : PDF_PARSING_STEPS[index - 1].threshold;
+                        const isDone = uploadProgress >= item.threshold;
+                        const isActive =
+                          !isDone && uploadProgress >= prevThreshold;
+
+                        return (
+                          <View key={item.label} style={styles.pdfStepRow}>
+                            {isDone ? (
+                              <View
+                                style={[
+                                  styles.pdfStepIcon,
+                                  { backgroundColor: colors.primarySoft },
+                                ]}>
+                                <Check size={12} color={colors.primary} />
+                              </View>
+                            ) : isActive ? (
+                              <View style={styles.pdfStepIcon}>
+                                <ActivityIndicator
+                                  size="small"
+                                  color={colors.secondary}
+                                />
+                              </View>
+                            ) : (
+                              <View
+                                style={[
+                                  styles.pdfStepDot,
+                                  { borderColor: colors.border },
+                                ]}
+                              />
+                            )}
+                            <Text
+                              style={[
+                                Typography.caption,
+                                {
+                                  color: isDone
+                                    ? colors.primary
+                                    : isActive
+                                      ? colors.text
+                                      : colors.textMuted,
+                                  fontWeight: isActive ? '600' : '500',
+                                },
+                              ]}>
+                              {item.label}
+                            </Text>
+                          </View>
+                        );
+                      })}
+                    </View>
                   </View>
                 )}
               </Card>
@@ -1109,6 +1164,33 @@ const styles = StyleSheet.create({
   pdfHero: {
     alignItems: 'center',
     paddingVertical: Spacing.md,
+  },
+  pdfChecklistWrap: {
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+  },
+  pdfChecklist: {
+    gap: 8,
+    paddingTop: 4,
+  },
+  pdfStepRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  pdfStepIcon: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pdfStepDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    marginHorizontal: 3,
   },
   txHeaderRow: {
     flexDirection: 'row',
