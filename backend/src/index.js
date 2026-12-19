@@ -28,6 +28,8 @@ app.get('/api/health', (req, res) => {
     aiConfigured: {
       groq: Boolean((process.env.GROQ_API_KEY || '').trim()),
       gemini: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+      openrouter: Boolean((process.env.OPENROUTER_API_KEY || '').trim()),
+      openai: Boolean((process.env.OPENAI_API_KEY || '').trim()),
     },
     timestamp: new Date().toISOString(),
   });

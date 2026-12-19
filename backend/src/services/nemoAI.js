@@ -209,36 +209,91 @@ async function callGemini(messages, { temperature = 0.3, jsonMode = true } = {})
   return content;
 }
 
+let rrIndex = 0;
+
+async function callOpenAICompat(endpoint, apiKey, model, messages, { temperature = 0.3, jsonMode = true } = {}) {
+  if (!apiKey) return null;
+  const body = {
+    model,
+    messages,
+    temperature,
+    max_tokens: 1200,
+    ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+  };
+  const res = await fetchWithTimeout(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Provider error ${res.status}: ${errText.slice(0, 200)}`);
+  }
+  const data = await res.json();
+  const content = data?.choices?.[0]?.message?.content;
+  if (!content) throw new Error('Provider returned empty content');
+  return content;
+}
+
 /**
- * Strict AI Waterfall Model:
- * 1. Try Groq (GROQ_API_KEY) first.
- * 2. If Groq fails, errors, or is missing/rate-limited, waterfall to Gemini (GEMINI_API_KEY).
- * 3. If both fail or keys are missing, return null so caller uses local smart engine.
+ * 3-Tier Load-Distributed AI Waterfall Model:
+ * Rotates starting provider across configured keys (Groq, Gemini, OpenRouter/OpenAI)
+ * to distribute load, and waterfalls to the next provider on any failure/rate-limit.
  */
 async function callAIWaterfall(messages, options = { temperature: 0.3, jsonMode: true }) {
+  const providers = [];
   if ((process.env.GROQ_API_KEY || '').trim()) {
-    try {
-      const raw = await callGroq(messages, options);
-      if (raw) {
-        if (!options.jsonMode) return { provider: 'groq', raw, parsed: null };
-        const parsed = extractJsonObject(raw);
-        if (parsed) return { provider: 'groq', raw, parsed };
-      }
-    } catch (err) {
-      console.warn('[NemoAI] Groq waterfall fallback:', err.message);
-    }
+    providers.push({ name: 'groq', fn: () => callGroq(messages, options) });
+  }
+  if ((process.env.GEMINI_API_KEY || '').trim()) {
+    providers.push({ name: 'gemini', fn: () => callGemini(messages, options) });
+  }
+  if ((process.env.OPENROUTER_API_KEY || '').trim()) {
+    providers.push({
+      name: 'openrouter',
+      fn: () =>
+        callOpenAICompat(
+          'https://openrouter.ai/api/v1/chat/completions',
+          process.env.OPENROUTER_API_KEY.trim(),
+          process.env.OPENROUTER_MODEL || 'google/gemini-2.0-flash-exp:free',
+          messages,
+          options
+        ),
+    });
+  }
+  if ((process.env.OPENAI_API_KEY || '').trim()) {
+    providers.push({
+      name: 'openai',
+      fn: () =>
+        callOpenAICompat(
+          'https://api.openai.com/v1/chat/completions',
+          process.env.OPENAI_API_KEY.trim(),
+          'gpt-4o-mini',
+          messages,
+          options
+        ),
+    });
   }
 
-  if ((process.env.GEMINI_API_KEY || '').trim()) {
+  if (providers.length === 0) return null;
+
+  const start = rrIndex % providers.length;
+  rrIndex = (rrIndex + 1) % providers.length;
+  const ordered = [...providers.slice(start), ...providers.slice(0, start)];
+
+  for (const p of ordered) {
     try {
-      const raw = await callGemini(messages, options);
+      const raw = await p.fn();
       if (raw) {
-        if (!options.jsonMode) return { provider: 'gemini', raw, parsed: null };
+        if (!options.jsonMode) return { provider: p.name, raw, parsed: null };
         const parsed = extractJsonObject(raw);
-        if (parsed) return { provider: 'gemini', raw, parsed };
+        if (parsed) return { provider: p.name, raw, parsed };
       }
     } catch (err) {
-      console.warn('[NemoAI] Gemini waterfall fallback:', err.message);
+      console.warn(`[NemoAI] ${p.name} waterfall fallback:`, err.message);
     }
   }
 
