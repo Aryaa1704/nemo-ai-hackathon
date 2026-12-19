@@ -22,7 +22,15 @@ app.get('/', (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, service: 'nemo-ai-backend', timestamp: new Date().toISOString() });
+  res.json({
+    ok: true,
+    service: 'nemo-ai-backend',
+    aiConfigured: {
+      groq: Boolean((process.env.GROQ_API_KEY || '').trim()),
+      gemini: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+    },
+    timestamp: new Date().toISOString(),
+  });
 });
 
 app.use('/api/auth', authRoutes);
