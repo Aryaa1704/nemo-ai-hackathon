@@ -1,8 +1,9 @@
 const prisma = require('../db');
 
 const GROQ_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = 'llama-3.3-70b-versatile';
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GROQ_MODEL = 'openai/gpt-oss-120b';
+const GROQ_FALLBACK_MODELS = ['openai/gpt-oss-20b', 'qwen/qwen3.8-27b'];
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 const VALID_EXPRESSIONS = ['idle', 'happy', 'thinking', 'concerned', 'celebrating'];
 
@@ -132,34 +133,46 @@ async function callGroq(messages, { temperature = 0.3, jsonMode = true } = {}) {
   const apiKey = (process.env.GROQ_API_KEY || '').trim();
   if (!apiKey) return null;
 
-  const body = {
-    model: GROQ_MODEL,
-    messages,
-    temperature,
-    max_tokens: 1500,
-  };
-  if (jsonMode) {
-    body.response_format = { type: 'json_object' };
+  const modelsToTry = [GROQ_MODEL, ...GROQ_FALLBACK_MODELS];
+  let lastError = null;
+
+  for (const model of modelsToTry) {
+    const body = {
+      model,
+      messages,
+      temperature,
+      max_tokens: 1500,
+    };
+    if (jsonMode) {
+      body.response_format = { type: 'json_object' };
+    }
+
+    try {
+      const res = await fetchWithTimeout(GROQ_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`Groq API error ${res.status} (${model}): ${errText.slice(0, 200)}`);
+      }
+
+      const data = await res.json();
+      const content = data?.choices?.[0]?.message?.content;
+      if (!content) throw new Error(`Groq returned empty content (${model})`);
+      return content;
+    } catch (err) {
+      lastError = err;
+      console.warn(`[NemoAI] Groq model ${model} failed:`, err.message);
+    }
   }
 
-  const res = await fetchWithTimeout(GROQ_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Groq API error ${res.status}: ${errText.slice(0, 200)}`);
-  }
-
-  const data = await res.json();
-  const content = data?.choices?.[0]?.message?.content;
-  if (!content) throw new Error('Groq returned empty content');
-  return content;
+  throw lastError || new Error('All Groq models failed');
 }
 
 async function callGemini(messages, { temperature = 0.3, jsonMode = true } = {}) {
