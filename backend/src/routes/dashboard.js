@@ -162,6 +162,10 @@ router.get('/', async (req, res) => {
     const totalIncome = round2(hasIncomeTx ? txIncome : profile?.monthlyIncome || 0);
     const totalExpenses = round2(hasExpenseTx ? txExpenses : estimatedExpenseTotal);
     const availableBalance = round2(totalIncome - totalExpenses);
+    const now = new Date();
+    const totalDaysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+    const daysRemainingInMonth = Math.max(1, totalDaysInMonth - now.getDate() + 1);
+    const safeToSpendToday = Math.max(0, round2(availableBalance / daysRemainingInMonth));
     const isEstimated =
       !hasExpenseTx && !hasIncomeTx ? Boolean(profile?.isEstimated ?? true) : false;
 
@@ -239,6 +243,8 @@ router.get('/', async (req, res) => {
       totalIncome,
       totalExpenses,
       availableBalance,
+      safeToSpendToday,
+      daysRemainingInMonth,
       currentSavings,
       existingDebt,
       monthlyBudgetTotal,

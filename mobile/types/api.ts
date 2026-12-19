@@ -109,6 +109,8 @@ export interface DashboardData {
   totalIncome: number;
   totalExpenses: number;
   availableBalance: number;
+  safeToSpendToday?: number;
+  daysRemainingInMonth?: number;
   currentSavings: number;
   existingDebt: number;
   monthlyBudgetTotal: number;

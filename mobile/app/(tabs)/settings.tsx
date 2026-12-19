@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import {
   Bell,
@@ -37,6 +38,8 @@ import {
 } from '../../services/notifications';
 import type { NotificationPreferences } from '../../types/api';
 
+const QUIET_HOURS_KEY = '@nemo_quiet_hours';
+
 export default function SettingsScreen() {
   const router = useRouter();
   const { colors, isDark, toggleTheme } = useTheme();
@@ -70,6 +73,7 @@ export default function SettingsScreen() {
 
   const [savingProfile, setSavingProfile] = useState(false);
   const [clearingChats, setClearingChats] = useState(false);
+  const [quietHours, setQuietHours] = useState(false);
   const [sendingTestAlert, setSendingTestAlert] = useState(false);
   const [testAlertStatus, setTestAlertStatus] = useState<{
     sent: boolean;
@@ -78,6 +82,11 @@ export default function SettingsScreen() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    AsyncStorage.getItem(QUIET_HOURS_KEY)
+      .then((val) => {
+        if (val !== null) setQuietHours(val === 'true');
+      })
+      .catch(() => {});
     api
       .getNotificationPreferences()
       .then((res) => {
@@ -125,6 +134,17 @@ export default function SettingsScreen() {
     } catch {
       // Revert on error
       setPrefs(prefs);
+    }
+  };
+
+  const handleToggleQuietHours = async () => {
+    const next = !quietHours;
+    setQuietHours(next);
+    triggerHaptic('light');
+    try {
+      await AsyncStorage.setItem(QUIET_HOURS_KEY, String(next));
+    } catch {
+      setQuietHours(quietHours);
     }
   };
 
@@ -387,6 +407,25 @@ export default function SettingsScreen() {
               />
             </View>
           ))}
+
+          <View style={styles.prefRow}>
+            <View style={{ flex: 1, paddingRight: Spacing.md }}>
+              <Text style={[Typography.bodyMedium, { color: colors.text }]}>
+                Quiet Hours (10 PM – 8 AM)
+              </Text>
+              <Text style={[Typography.micro, { color: colors.textMuted }]}>
+                Silence non-urgent alerts overnight
+              </Text>
+            </View>
+            <Switch
+              value={quietHours}
+              onValueChange={handleToggleQuietHours}
+              trackColor={{
+                false: colors.surfaceHighlight,
+                true: colors.primary,
+              }}
+            />
+          </View>
 
           <PrimaryButton
             label="Send Test Alert"

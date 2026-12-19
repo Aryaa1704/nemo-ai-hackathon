@@ -39,7 +39,12 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { api, ApiError } from '../../services/api';
 import type { DashboardData } from '../../types/api';
-import { formatCurrency, formatDateShort, formatPercent } from '../../utils/format';
+import {
+  formatCurrency,
+  formatDateShort,
+  formatPercent,
+  getMonthlySavingsNeeded,
+} from '../../utils/format';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -84,6 +89,11 @@ export default function DashboardScreen() {
   const topInsight = data?.insights?.[0];
   const split = data?.paycheckSplit || { needs: 0, wants: 0, savings: 0 };
   const splitTotal = Math.max(1, split.needs + split.wants + split.savings);
+  const daysLeft =
+    data?.daysRemainingInMonth ?? Math.max(1, 30 - new Date().getDate() + 1);
+  const safeToSpend =
+    data?.safeToSpendToday ??
+    Math.max(0, Math.round((data?.availableBalance ?? 0) / Math.max(1, daysLeft)));
 
   const firstName = user?.name?.split(' ')[0] || 'there';
 
@@ -158,7 +168,10 @@ export default function DashboardScreen() {
               }
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 1 }}
-              style={styles.heroCard}>
+              style={[
+                styles.heroCard,
+                data.isEstimated && styles.heroCardEstimated,
+              ]}>
               <View style={styles.heroTopRow}>
                 <Text style={[Typography.caption, { color: Palette.slate300 }]}>
                   Available Balance
@@ -175,6 +188,19 @@ export default function DashboardScreen() {
                 decimals={0}
                 style={[Typography.hero, { color: Palette.white, marginTop: 6 }]}
               />
+
+              <View style={styles.safeSpendPill}>
+                <Text
+                  style={[
+                    Typography.caption,
+                    { color: Palette.emerald400, fontWeight: '700' },
+                  ]}>
+                  Safe to Spend Today: {formatCurrency(safeToSpend)} / day
+                </Text>
+                <Text style={[Typography.micro, { color: Palette.slate400 }]}>
+                  {daysLeft}d left
+                </Text>
+              </View>
 
               <View style={styles.heroStatsRow}>
                 <View style={styles.heroStat}>
@@ -413,6 +439,11 @@ export default function DashboardScreen() {
               ) : (
                 data.savingsGoals.slice(0, 3).map((goal) => {
                   const pct = formatPercent(goal.currentAmount, goal.targetAmount);
+                  const monthlyNeeded = getMonthlySavingsNeeded(
+                    goal.currentAmount,
+                    goal.targetAmount,
+                    goal.targetDate
+                  );
                   return (
                     <View key={goal.id} style={{ gap: 6 }}>
                       <View style={styles.breakdownRow}>
@@ -425,6 +456,9 @@ export default function DashboardScreen() {
                         </Text>
                       </View>
                       <ProgressBar progress={pct} color={colors.primary} height={8} />
+                      <Text style={[Typography.micro, { color: colors.textMuted }]}>
+                        {formatCurrency(monthlyNeeded)}/mo needed
+                      </Text>
                     </View>
                   );
                 })
@@ -558,6 +592,23 @@ const styles = StyleSheet.create({
     padding: Spacing.xl,
     borderWidth: 1,
     borderColor: 'rgba(148, 163, 184, 0.16)',
+  },
+  heroCardEstimated: {
+    borderStyle: 'dashed',
+    borderWidth: 1.5,
+    borderColor: 'rgba(245, 158, 11, 0.45)',
+  },
+  safeSpendPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 7,
+    borderRadius: Radii.md,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.25)',
   },
   heroTopRow: {
     flexDirection: 'row',

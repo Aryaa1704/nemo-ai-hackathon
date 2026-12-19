@@ -32,3 +32,24 @@ export function formatPercent(part: number, total: number): number {
   if (!total || total <= 0) return 0;
   return Math.min(100, Math.max(0, Math.round((part / total) * 100)));
 }
+
+export function getMonthlySavingsNeeded(
+  currentAmount: number,
+  targetAmount: number,
+  targetDate?: string | null
+): number {
+  const remaining = Math.max(0, targetAmount - currentAmount);
+  if (remaining <= 0) return 0;
+  let months = 6;
+  if (targetDate) {
+    const target = new Date(targetDate);
+    if (!Number.isNaN(target.getTime())) {
+      const now = new Date();
+      const diffMonths =
+        (target.getFullYear() - now.getFullYear()) * 12 +
+        (target.getMonth() - now.getMonth());
+      months = Math.max(1, diffMonths);
+    }
+  }
+  return Math.ceil(remaining / months);
+}

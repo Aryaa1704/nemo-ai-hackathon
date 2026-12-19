@@ -43,7 +43,12 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { api, ApiError } from '../../services/api';
 import type { Budget, SavingsGoal, Transaction } from '../../types/api';
-import { formatCurrency, formatDateShort, formatPercent } from '../../utils/format';
+import {
+  formatCurrency,
+  formatDateShort,
+  formatPercent,
+  getMonthlySavingsNeeded,
+} from '../../utils/format';
 
 type SectionTab = 'transactions' | 'budgets' | 'goals';
 
@@ -624,6 +629,11 @@ export default function FinancesScreen() {
             ) : (
               goals.map((g) => {
                 const pct = formatPercent(g.currentAmount, g.targetAmount);
+                const monthlyNeeded = getMonthlySavingsNeeded(
+                  g.currentAmount,
+                  g.targetAmount,
+                  g.targetDate
+                );
                 return (
                   <Card key={g.id} style={{ gap: Spacing.md }}>
                     <View style={styles.budgetTop}>
@@ -652,6 +662,10 @@ export default function FinancesScreen() {
                     </View>
 
                     <ProgressBar progress={pct} color={colors.primary} height={10} />
+
+                    <Text style={[Typography.caption, { color: colors.textMuted }]}>
+                      {formatCurrency(monthlyNeeded)}/mo needed to reach target on time
+                    </Text>
 
                     <View style={styles.goalBoostRow}>
                       {[500, 1000, 2500].map((amt) => (

@@ -668,6 +668,49 @@ async function localNemoChat(userId, message, context, voiceMode = false) {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3);
 
+  // Affordability Check handler
+  if (/(afford|buy|purchase|worth|short|trip|spend\s+on)/i.test(lower)) {
+    const amountMatch = message.match(/(?:₹|\$|rs\.?|inr)?\s*(\d[\d,.]*(?:\s*(?:k|l|lac|lakh|lakhs))?)\b/i);
+    const cost = amountMatch ? parseAmountToken(amountMatch[1]) : null;
+    if (cost && cost > 0) {
+      if (cost <= computed.availableBalance) {
+        const remaining = computed.availableBalance - cost;
+        return {
+          reply: `Yes, ${firstName}! You can afford ${formatMoney(cost)} from your ${formatMoney(computed.availableBalance)} available balance, leaving you with ${formatMoney(remaining)} left this month.`,
+          expression: 'happy',
+          actionTaken: null,
+          updatedDashboard: false,
+        };
+      }
+
+      const shortfall = cost - Math.max(0, computed.availableBalance);
+      let savingsAdvice;
+      if (computed.currentSavings >= cost) {
+        savingsAdvice = `Your current savings of ${formatMoney(computed.currentSavings)} can cover the full amount if you choose to dip into savings.`;
+      } else if (computed.currentSavings >= shortfall) {
+        savingsAdvice = `Your current savings of ${formatMoney(computed.currentSavings)} can cover the ${formatMoney(shortfall)} shortfall.`;
+      } else if (computed.availableBalance > 0) {
+        const months = Math.ceil(shortfall / computed.availableBalance);
+        savingsAdvice = `At your current pace (${formatMoney(computed.availableBalance)}/month available), it would take about ${months} month${months === 1 ? '' : 's'} of saving to cover it.`;
+      } else if (computed.totalIncome > 0) {
+        const suggestedSave = Math.round(computed.totalIncome * 0.2);
+        const months = suggestedSave > 0 ? Math.ceil(shortfall / suggestedSave) : null;
+        savingsAdvice = months
+          ? `Saving 20% of your income (${formatMoney(suggestedSave)}/month), it would take about ${months} month${months === 1 ? '' : 's'} to bridge the gap.`
+          : `Trimming monthly expenses will help you save the ${formatMoney(shortfall)} needed.`;
+      } else {
+        savingsAdvice = `Trimming monthly expenses will help you save the ${formatMoney(shortfall)} needed.`;
+      }
+
+      return {
+        reply: `You're ${formatMoney(shortfall)} short of your ${formatMoney(cost)} goal/item from this month's ${formatMoney(computed.availableBalance)} available balance. ${savingsAdvice}`,
+        expression: 'concerned',
+        actionTaken: null,
+        updatedDashboard: false,
+      };
+    }
+  }
+
   if (/\b(hello|hi|hey|good morning|good evening|who are you|help)\b/i.test(lower)) {
     return {
       reply: `Hey ${firstName}! I'm Nemo, your AI financial companion. Your current monthly income is ${formatMoney(computed.totalIncome)}, expenses are ${formatMoney(computed.totalExpenses)}, and available balance is ${formatMoney(computed.availableBalance)}. You can ask about your spending, budgets, or tell me to log a transaction or set a goal!`,
@@ -795,9 +838,10 @@ async function chat({ userId, message, history = [], voiceMode = false }) {
   const systemPrompt = `You are Nemo, a friendly, sharp, empathetic personal finance AI companion.
 STRICT RULES:
 1. NEVER hallucinate or invent numbers. ONLY cite figures from the USER FINANCIAL CONTEXT below. Format all currency amounts in Indian Rupees (₹ / INR).
-2. You can execute real database actions when the user asks to log a transaction, update income, set a budget, create a savings goal, contribute to a goal, or update savings/debt.
-3. Keep replies ${voiceMode ? 'very concise (1-2 natural spoken sentences, no markdown or bullet points)' : 'concise, clear, and actionable (2-4 sentences)'}.
-4. Always respond with valid JSON matching this exact schema:
+2. When asked "Can I afford X?" or about affording/buying an item, compare the item cost against availableBalance and currentSavings, stating the exact ₹ shortfall or remaining buffer.
+3. You can execute real database actions when the user asks to log a transaction, update income, set a budget, create a savings goal, contribute to a goal, or update savings/debt.
+4. Keep replies ${voiceMode ? 'very concise (1-2 natural spoken sentences, no markdown or bullet points)' : 'concise, clear, and actionable (2-4 sentences)'}.
+5. Always respond with valid JSON matching this exact schema:
 {
   "reply": "string",
   "expression": "idle" | "happy" | "thinking" | "concerned" | "celebrating",
