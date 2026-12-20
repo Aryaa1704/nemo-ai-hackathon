@@ -3,13 +3,15 @@ import {
   Animated,
   Easing as RNEasing,
   Image,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
   View,
   type ImageSourcePropType,
-  type ViewStyle,
 } from 'react-native';
+
+const USE_NATIVE_DRIVER = Platform.OS !== 'web';
 
 export type NemoExpression =
   | 'idle'
@@ -32,6 +34,7 @@ const NEMO_ALT: ImageSourcePropType = require('../../assets/nemo/nemo-alt.png');
 interface ExpressionTheme {
   accent: string;
   glow: string;
+  ringColor?: string;
   badgeBg: string;
   badgeBorder: string;
   badgeLabel: string;
@@ -60,7 +63,8 @@ const EXPRESSION_THEMES: Record<NemoExpression, ExpressionTheme> = {
   },
   thinking: {
     accent: '#6366F1',
-    glow: 'rgba(99, 102, 241, 0.28)',
+    glow: 'rgba(99, 102, 241, 0.22)',
+    ringColor: '#A1A1AA',
     badgeBg: '#EEF2FF',
     badgeBorder: '#A5B4FC',
     badgeLabel: '•••',
@@ -133,15 +137,15 @@ function ReanimatedNemoMascot({
     if (!onPress) return;
     const { withSequence, withTiming, withSpring, Easing } = R;
     pressScale.value = withSequence(
-      withTiming(0.92, { duration: 90, easing: Easing.out(Easing.quad) }),
-      withSpring(1.06, { damping: 7, stiffness: 260 }),
-      withSpring(1, { damping: 10, stiffness: 200 })
+      withTiming(0.94, { duration: 85, easing: Easing.out(Easing.quad) }),
+      withSpring(1.03, { damping: 12, stiffness: 260 }),
+      withSpring(1, { damping: 14, stiffness: 220 })
     );
     onPress();
   };
 
   useEffect(() => {
-    const { withRepeat, withSequence, withTiming, withSpring, cancelAnimation, Easing } = R;
+    const { withRepeat, withSequence, withTiming, cancelAnimation, Easing } = R;
 
     cancelAnimation(floatY);
     cancelAnimation(scale);
@@ -150,156 +154,126 @@ function ReanimatedNemoMascot({
     cancelAnimation(ringScale);
     cancelAnimation(ringOpacity);
 
-    if (expression === 'idle') {
+    const breatheInOut = Easing.inOut(Easing.sin);
+
+    if (expression === 'idle' || expression === 'happy' || expression === 'celebrating') {
       floatY.value = withRepeat(
         withSequence(
-          withTiming(-6, { duration: 1600, easing: Easing.inOut(Easing.sin) }),
-          withTiming(2, { duration: 1600, easing: Easing.inOut(Easing.sin) })
+          withTiming(-2.5, { duration: 1600, easing: breatheInOut }),
+          withTiming(2.5, { duration: 1600, easing: breatheInOut })
         ),
         -1,
         false
       );
       scale.value = withRepeat(
         withSequence(
-          withTiming(1.04, { duration: 1600, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0.99, { duration: 1600, easing: Easing.inOut(Easing.sin) })
+          withTiming(1.02, { duration: 1600, easing: breatheInOut }),
+          withTiming(1, { duration: 1600, easing: breatheInOut })
         ),
         -1,
         false
       );
-      rotateDeg.value = withRepeat(
-        withSequence(
-          withTiming(-1.5, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
-          withTiming(1.5, { duration: 2400, easing: Easing.inOut(Easing.sin) })
-        ),
-        -1,
-        true
-      );
-      glowOpacity.value = withRepeat(
-        withSequence(
-          withTiming(0.6, { duration: 1600, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0.35, { duration: 1600, easing: Easing.inOut(Easing.sin) })
-        ),
-        -1,
-        false
-      );
-      ringScale.value = withTiming(1, { duration: 300 });
-      ringOpacity.value = withTiming(0, { duration: 300 });
-    } else if (expression === 'happy') {
-      floatY.value = withRepeat(
-        withSequence(
-          withTiming(-7, { duration: 550, easing: Easing.out(Easing.quad) }),
-          withTiming(0, { duration: 550, easing: Easing.in(Easing.quad) })
-        ),
-        -1,
-        false
-      );
-      scale.value = withRepeat(
-        withSequence(
-          withSpring(1.08, { damping: 8, stiffness: 180 }),
-          withTiming(1, { duration: 450 })
-        ),
-        -1,
-        false
-      );
-      rotateDeg.value = withRepeat(
-        withSequence(
-          withTiming(-2.5, { duration: 500 }),
-          withTiming(2.5, { duration: 500 })
-        ),
-        -1,
-        true
-      );
-      glowOpacity.value = withRepeat(
-        withSequence(
-          withTiming(0.85, { duration: 600 }),
-          withTiming(0.45, { duration: 600 })
-        ),
-        -1,
-        false
-      );
-      ringScale.value = withTiming(1.08, { duration: 400 });
-      ringOpacity.value = withTiming(0.3, { duration: 400 });
-    } else if (expression === 'celebrating') {
-      floatY.value = withRepeat(
-        withSequence(
-          withTiming(-10, { duration: 380, easing: Easing.out(Easing.quad) }),
-          withTiming(0, { duration: 380, easing: Easing.bounce })
-        ),
-        -1,
-        false
-      );
-      scale.value = withRepeat(
-        withSequence(
-          withSpring(1.12, { damping: 6, stiffness: 220 }),
-          withTiming(0.98, { duration: 300 })
-        ),
-        -1,
-        false
-      );
-      rotateDeg.value = withRepeat(
-        withSequence(
-          withTiming(-5, { duration: 300 }),
-          withTiming(5, { duration: 300 })
-        ),
-        -1,
-        true
-      );
-      glowOpacity.value = withRepeat(
-        withSequence(
-          withTiming(1, { duration: 400 }),
-          withTiming(0.55, { duration: 400 })
-        ),
-        -1,
-        false
-      );
-      ringScale.value = withRepeat(
-        withSequence(
-          withTiming(1.0, { duration: 0 }),
-          withTiming(1.32, { duration: 950, easing: Easing.out(Easing.cubic) })
-        ),
-        -1,
-        false
-      );
-      ringOpacity.value = withRepeat(
-        withSequence(
-          withTiming(0.65, { duration: 0 }),
-          withTiming(0, { duration: 950, easing: Easing.out(Easing.cubic) })
-        ),
-        -1,
-        false
-      );
+
+      if (expression === 'idle') {
+        rotateDeg.value = withTiming(0, { duration: 400, easing: breatheInOut });
+        glowOpacity.value = withRepeat(
+          withSequence(
+            withTiming(0.5, { duration: 1600, easing: breatheInOut }),
+            withTiming(0.3, { duration: 1600, easing: breatheInOut })
+          ),
+          -1,
+          false
+        );
+        ringScale.value = withTiming(1, { duration: 300 });
+        ringOpacity.value = withTiming(0, { duration: 300 });
+      } else if (expression === 'happy') {
+        rotateDeg.value = withRepeat(
+          withSequence(
+            withTiming(-1.2, { duration: 1600, easing: breatheInOut }),
+            withTiming(1.2, { duration: 1600, easing: breatheInOut })
+          ),
+          -1,
+          true
+        );
+        glowOpacity.value = withRepeat(
+          withSequence(
+            withTiming(0.65, { duration: 1600, easing: breatheInOut }),
+            withTiming(0.4, { duration: 1600, easing: breatheInOut })
+          ),
+          -1,
+          false
+        );
+        ringScale.value = withTiming(1.06, { duration: 450, easing: breatheInOut });
+        ringOpacity.value = withTiming(0.24, { duration: 450, easing: breatheInOut });
+      } else {
+        rotateDeg.value = withRepeat(
+          withSequence(
+            withTiming(-1.5, { duration: 1600, easing: breatheInOut }),
+            withTiming(1.5, { duration: 1600, easing: breatheInOut })
+          ),
+          -1,
+          true
+        );
+        glowOpacity.value = withRepeat(
+          withSequence(
+            withTiming(0.75, { duration: 1600, easing: breatheInOut }),
+            withTiming(0.45, { duration: 1600, easing: breatheInOut })
+          ),
+          -1,
+          false
+        );
+        ringScale.value = 1;
+        ringOpacity.value = 0.45;
+        ringScale.value = withRepeat(
+          withSequence(
+            withTiming(1.22, { duration: 2000, easing: Easing.out(Easing.sin) }),
+            withTiming(1, { duration: 0 })
+          ),
+          -1,
+          false
+        );
+        ringOpacity.value = withRepeat(
+          withSequence(
+            withTiming(0, { duration: 2000, easing: Easing.out(Easing.sin) }),
+            withTiming(0.45, { duration: 0 })
+          ),
+          -1,
+          false
+        );
+      }
     } else if (expression === 'thinking') {
       floatY.value = withRepeat(
         withSequence(
-          withTiming(-3, { duration: 1400, easing: Easing.inOut(Easing.sin) }),
-          withTiming(1, { duration: 1400, easing: Easing.inOut(Easing.sin) })
+          withTiming(-1.5, { duration: 1600, easing: breatheInOut }),
+          withTiming(1.5, { duration: 1600, easing: breatheInOut })
         ),
         -1,
         false
       );
-      scale.value = withTiming(0.98, { duration: 400 });
+      scale.value = withTiming(1, { duration: 400, easing: breatheInOut });
       rotateDeg.value = withRepeat(
         withSequence(
-          withTiming(-5, { duration: 1100, easing: Easing.inOut(Easing.sin) }),
-          withTiming(3, { duration: 1100, easing: Easing.inOut(Easing.sin) })
+          withTiming(-2, { duration: 2200, easing: breatheInOut }),
+          withTiming(2, { duration: 2200, easing: breatheInOut })
         ),
         -1,
         true
       );
-      glowOpacity.value = withTiming(0.55, { duration: 400 });
+      glowOpacity.value = withTiming(0.4, { duration: 450, easing: breatheInOut });
+      ringScale.value = 1;
+      ringOpacity.value = 0.45;
       ringScale.value = withRepeat(
         withSequence(
-          withTiming(0.98, { duration: 0 }),
-          withTiming(1.26, { duration: 1400, easing: Easing.out(Easing.quad) })
+          withTiming(1.18, { duration: 1800, easing: Easing.out(Easing.sin) }),
+          withTiming(1, { duration: 0 })
         ),
         -1,
         false
       );
       ringOpacity.value = withRepeat(
         withSequence(
-          withTiming(0.7, { duration: 0 }),
-          withTiming(0, { duration: 1400, easing: Easing.out(Easing.quad) })
+          withTiming(0, { duration: 1800, easing: Easing.out(Easing.sin) }),
+          withTiming(0.45, { duration: 0 })
         ),
         -1,
         false
@@ -307,32 +281,41 @@ function ReanimatedNemoMascot({
     } else if (expression === 'concerned') {
       floatY.value = withRepeat(
         withSequence(
-          withTiming(2, { duration: 1200, easing: Easing.inOut(Easing.sin) }),
-          withTiming(-1, { duration: 1200, easing: Easing.inOut(Easing.sin) })
+          withTiming(1.5, { duration: 1600, easing: breatheInOut }),
+          withTiming(-1.5, { duration: 1600, easing: breatheInOut })
         ),
         -1,
         false
       );
-      scale.value = withTiming(0.97, { duration: 350 });
+      scale.value = withTiming(0.98, { duration: 350, easing: breatheInOut });
       rotateDeg.value = withRepeat(
         withSequence(
-          withTiming(-2, { duration: 900 }),
-          withTiming(2, { duration: 900 })
+          withTiming(-1.5, { duration: 1600, easing: breatheInOut }),
+          withTiming(1.5, { duration: 1600, easing: breatheInOut })
         ),
         -1,
         true
       );
       glowOpacity.value = withRepeat(
         withSequence(
-          withTiming(0.75, { duration: 900 }),
-          withTiming(0.35, { duration: 900 })
+          withTiming(0.6, { duration: 1400, easing: breatheInOut }),
+          withTiming(0.32, { duration: 1400, easing: breatheInOut })
         ),
         -1,
         false
       );
-      ringScale.value = withTiming(1.1, { duration: 350 });
-      ringOpacity.value = withTiming(0.45, { duration: 350 });
+      ringScale.value = withTiming(1.08, { duration: 350, easing: breatheInOut });
+      ringOpacity.value = withTiming(0.38, { duration: 350, easing: breatheInOut });
     }
+
+    return () => {
+      cancelAnimation(floatY);
+      cancelAnimation(scale);
+      cancelAnimation(rotateDeg);
+      cancelAnimation(glowOpacity);
+      cancelAnimation(ringScale);
+      cancelAnimation(ringOpacity);
+    };
   }, [expression, R, floatY, scale, rotateDeg, glowOpacity, ringScale, ringOpacity]);
 
   useEffect(() => {
@@ -341,15 +324,18 @@ function ReanimatedNemoMascot({
     if (speaking) {
       speakWave.value = withRepeat(
         withSequence(
-          withTiming(1, { duration: 320, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0, { duration: 320, easing: Easing.inOut(Easing.sin) })
+          withTiming(1, { duration: 550, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0, { duration: 550, easing: Easing.inOut(Easing.sin) })
         ),
         -1,
         false
       );
     } else {
-      speakWave.value = withTiming(0, { duration: 200 });
+      speakWave.value = withTiming(0, { duration: 250, easing: Easing.inOut(Easing.sin) });
     }
+    return () => {
+      cancelAnimation(speakWave);
+    };
   }, [speaking, R, speakWave]);
 
   const bodyAnimatedStyle = R.useAnimatedStyle(() => ({
@@ -371,8 +357,8 @@ function ReanimatedNemoMascot({
   }));
 
   const speakingAuraStyle = R.useAnimatedStyle(() => ({
-    opacity: speaking ? 0.3 + speakWave.value * 0.55 : 0,
-    transform: [{ scale: 1.04 + speakWave.value * 0.22 }],
+    opacity: speaking ? 0.28 + speakWave.value * 0.36 : 0,
+    transform: [{ scale: 1.03 + speakWave.value * 0.08 }],
   }));
 
   const waveBar1Style = R.useAnimatedStyle(() => ({
@@ -420,7 +406,7 @@ function ReanimatedNemoMascot({
               width: size * 1.06,
               height: size * 1.06,
               borderRadius: (size * 1.06) / 2,
-              borderColor: theme.accent,
+              borderColor: theme.ringColor ?? theme.accent,
             },
             ringAnimatedStyle,
           ]}
@@ -557,6 +543,7 @@ function FallbackNemoMascot({
 
   const floatAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(1)).current;
+  const rotateAnim = useRef(new Animated.Value(0)).current;
   const pressScaleAnim = useRef(new Animated.Value(1)).current;
   const ringAnim = useRef(new Animated.Value(0)).current;
   const speakAnim = useRef(new Animated.Value(0)).current;
@@ -566,22 +553,22 @@ function FallbackNemoMascot({
     pressScaleAnim.stopAnimation();
     Animated.sequence([
       Animated.timing(pressScaleAnim, {
-        toValue: 0.92,
-        duration: 90,
+        toValue: 0.94,
+        duration: 85,
         easing: RNEasing.out(RNEasing.quad),
-        useNativeDriver: true,
+        useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.spring(pressScaleAnim, {
-        toValue: 1.06,
-        friction: 4,
+        toValue: 1.03,
+        friction: 6,
         tension: 200,
-        useNativeDriver: true,
+        useNativeDriver: USE_NATIVE_DRIVER,
       }),
       Animated.spring(pressScaleAnim, {
         toValue: 1,
-        friction: 5,
+        friction: 7,
         tension: 180,
-        useNativeDriver: true,
+        useNativeDriver: USE_NATIVE_DRIVER,
       }),
     ]).start();
     onPress();
@@ -590,21 +577,22 @@ function FallbackNemoMascot({
   useEffect(() => {
     floatAnim.stopAnimation();
     scaleAnim.stopAnimation();
+    rotateAnim.stopAnimation();
     ringAnim.stopAnimation();
 
     const floatLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(floatAnim, {
-          toValue: expression === 'celebrating' ? -8 : -6,
-          duration: expression === 'celebrating' ? 420 : 1500,
+          toValue: -2.5,
+          duration: 1600,
           easing: RNEasing.inOut(RNEasing.sin),
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(floatAnim, {
-          toValue: expression === 'celebrating' ? 0 : 1,
-          duration: expression === 'celebrating' ? 420 : 1500,
+          toValue: 2.5,
+          duration: 1600,
           easing: RNEasing.inOut(RNEasing.sin),
-          useNativeDriver: true,
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ])
     );
@@ -612,17 +600,42 @@ function FallbackNemoMascot({
     const scaleLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(scaleAnim, {
-          toValue: expression === 'happy' || expression === 'celebrating' ? 1.07 : 1.02,
-          duration: expression === 'happy' || expression === 'celebrating' ? 500 : 1500,
-          useNativeDriver: true,
+          toValue: 1.02,
+          duration: 1600,
+          easing: RNEasing.inOut(RNEasing.sin),
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(scaleAnim, {
           toValue: 1,
-          duration: expression === 'happy' || expression === 'celebrating' ? 500 : 1500,
-          useNativeDriver: true,
+          duration: 1600,
+          easing: RNEasing.inOut(RNEasing.sin),
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ])
     );
+
+    let rotateLoop: Animated.CompositeAnimation | null = null;
+    if (expression === 'thinking') {
+      rotateLoop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(rotateAnim, {
+            toValue: -2,
+            duration: 2200,
+            easing: RNEasing.inOut(RNEasing.sin),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+          Animated.timing(rotateAnim, {
+            toValue: 2,
+            duration: 2200,
+            easing: RNEasing.inOut(RNEasing.sin),
+            useNativeDriver: USE_NATIVE_DRIVER,
+          }),
+        ])
+      );
+      rotateLoop.start();
+    } else {
+      rotateAnim.setValue(0);
+    }
 
     floatLoop.start();
     scaleLoop.start();
@@ -632,8 +645,9 @@ function FallbackNemoMascot({
       ringLoop = Animated.loop(
         Animated.timing(ringAnim, {
           toValue: 1,
-          duration: 1300,
-          useNativeDriver: true,
+          duration: 1800,
+          easing: RNEasing.out(RNEasing.sin),
+          useNativeDriver: USE_NATIVE_DRIVER,
         })
       );
       ringLoop.start();
@@ -644,9 +658,10 @@ function FallbackNemoMascot({
     return () => {
       floatLoop.stop();
       scaleLoop.stop();
+      rotateLoop?.stop();
       ringLoop?.stop();
     };
-  }, [expression, floatAnim, scaleAnim, ringAnim]);
+  }, [expression, floatAnim, scaleAnim, rotateAnim, ringAnim]);
 
   useEffect(() => {
     speakAnim.stopAnimation();
@@ -658,13 +673,15 @@ function FallbackNemoMascot({
       Animated.sequence([
         Animated.timing(speakAnim, {
           toValue: 1,
-          duration: 340,
-          useNativeDriver: true,
+          duration: 550,
+          easing: RNEasing.inOut(RNEasing.sin),
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
         Animated.timing(speakAnim, {
           toValue: 0,
-          duration: 340,
-          useNativeDriver: true,
+          duration: 550,
+          easing: RNEasing.inOut(RNEasing.sin),
+          useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ])
     );
@@ -678,18 +695,27 @@ function FallbackNemoMascot({
     () => ({
       opacity: ringAnim.interpolate({
         inputRange: [0, 1],
-        outputRange: [0.65, 0],
+        outputRange: [0.45, 0],
       }),
       transform: [
         {
           scale: ringAnim.interpolate({
             inputRange: [0, 1],
-            outputRange: [1, 1.28],
+            outputRange: [1, 1.18],
           }),
         },
       ],
     }),
     [ringAnim]
+  );
+
+  const rotateInterpolation = useMemo(
+    () =>
+      rotateAnim.interpolate({
+        inputRange: [-2, 2],
+        outputRange: ['-2deg', '2deg'],
+      }),
+    [rotateAnim]
   );
 
   return (
@@ -720,7 +746,7 @@ function FallbackNemoMascot({
                 width: size * 1.06,
                 height: size * 1.06,
                 borderRadius: (size * 1.06) / 2,
-                borderColor: theme.accent,
+                borderColor: theme.ringColor ?? theme.accent,
               },
               ringStyle,
             ]}
@@ -738,13 +764,13 @@ function FallbackNemoMascot({
                 borderColor: theme.accent,
                 opacity: speakAnim.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [0.3, 0.85],
+                  outputRange: [0.28, 0.64],
                 }),
                 transform: [
                   {
                     scale: speakAnim.interpolate({
                       inputRange: [0, 1],
-                      outputRange: [1.04, 1.22],
+                      outputRange: [1.03, 1.11],
                     }),
                   },
                 ],
@@ -760,6 +786,7 @@ function FallbackNemoMascot({
               transform: [
                 { translateY: floatAnim },
                 { scale: Animated.multiply(scaleAnim, pressScaleAnim) },
+                { rotate: rotateInterpolation },
               ],
             },
           ]}

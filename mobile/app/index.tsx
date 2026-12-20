@@ -1,7 +1,7 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -13,11 +13,9 @@ import Animated, {
 import { NemoMascot } from '../components/nemo/NemoMascot';
 import { Palette, Spacing, Typography } from '../constants/theme';
 import { useAuth } from '../context/AuthContext';
-import { useTheme } from '../context/ThemeContext';
 
 export default function SplashIndexScreen() {
   const router = useRouter();
-  const { colors } = useTheme();
   const { isLoading, isAuthenticated, user } = useAuth();
 
   const pulse = useSharedValue(1);
@@ -39,19 +37,15 @@ export default function SplashIndexScreen() {
 
   useEffect(() => {
     if (isLoading) return;
-    const timer = setTimeout(() => {
-      if (isAuthenticated && user) {
-        if (user.onboardingComplete) {
-          router.replace('/(tabs)');
-        } else {
-          router.replace('/onboarding');
-        }
+    if (isAuthenticated && user) {
+      if (user.onboardingComplete) {
+        router.replace('/(tabs)');
       } else {
-        router.replace('/intro');
+        router.replace('/onboarding');
       }
-    }, 850);
-
-    return () => clearTimeout(timer);
+    } else {
+      router.replace('/intro');
+    }
   }, [isLoading, isAuthenticated, user, router]);
 
   return (
@@ -66,11 +60,6 @@ export default function SplashIndexScreen() {
         <Text style={[Typography.body, { color: Palette.slate400, marginTop: Spacing.xs }]}>
           Your intelligent financial copilot
         </Text>
-        <ActivityIndicator
-          color={colors.primary}
-          size="small"
-          style={{ marginTop: Spacing.xxl }}
-        />
       </Animated.View>
     </LinearGradient>
   );

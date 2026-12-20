@@ -1,4 +1,4 @@
-import { LinearGradient } from 'expo-linear-gradient';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import {
   ArrowDownLeft,
@@ -17,7 +17,6 @@ import {
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -53,6 +52,8 @@ import {
   getMonthlySavingsNeeded,
 } from '../../utils/format';
 
+const DASHBOARD_CACHE_KEY = '@nemo_cache_dashboard';
+
 export default function DashboardScreen() {
   const router = useRouter();
   const { colors, isDark } = useTheme();
@@ -67,6 +68,24 @@ export default function DashboardScreen() {
   const inFlightRef = useRef(false);
   const hasDataRef = useRef(false);
 
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(DASHBOARD_CACHE_KEY)
+      .then((raw) => {
+        if (!active || !raw || hasDataRef.current) return;
+        const parsed = JSON.parse(raw) as DashboardData;
+        if (parsed && typeof parsed.availableBalance === 'number') {
+          hasDataRef.current = true;
+          setData(parsed);
+          setLoading(false);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const loadDashboard = useCallback(async (isRefresh = false) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
@@ -77,6 +96,7 @@ export default function DashboardScreen() {
       const res = await api.getDashboard();
       hasDataRef.current = true;
       setData(res);
+      AsyncStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify(res)).catch(() => {});
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -106,6 +126,16 @@ export default function DashboardScreen() {
     (data?.totalExpenses ?? 0) / Math.max(1, new Date().getDate())
   );
   const isOverPace = dailyBurn > safeToSpend;
+  const paceProgress =
+    safeToSpend > 0
+      ? Math.min(100, Math.max(8, Math.round((dailyBurn / safeToSpend) * 100)))
+      : dailyBurn > 0
+        ? 100
+        : 0;
+  const savingsRate =
+    data && data.totalIncome > 0
+      ? Math.round(((data.totalIncome - data.totalExpenses) / data.totalIncome) * 100)
+      : 0;
 
   const firstName = user?.name?.split(' ')[0] || 'there';
 
@@ -154,11 +184,14 @@ export default function DashboardScreen() {
         </View>
 
         {loading && !data ? (
-          <View style={styles.loadingWrap}>
-            <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={[Typography.caption, { color: colors.textMuted, marginTop: Spacing.md }]}>
-              Calculating your financial snapshot...
-            </Text>
+          <View style={styles.skeletonWrap}>
+            <View style={[styles.skeletonBlock, { height: 188, borderRadius: Radii.xxl }]} />
+            <View style={styles.skeletonRow}>
+              <View style={[styles.skeletonBlock, styles.skeletonHalf, { height: 108, borderRadius: Radii.xl }]} />
+              <View style={[styles.skeletonBlock, styles.skeletonHalf, { height: 108, borderRadius: Radii.xl }]} />
+            </View>
+            <View style={[styles.skeletonBlock, { height: 140, borderRadius: Radii.xl }]} />
+            <View style={[styles.skeletonBlock, { height: 120, borderRadius: Radii.xl }]} />
           </View>
         ) : error && !data ? (
           <Card style={{ borderColor: colors.danger, gap: Spacing.sm }}>
@@ -171,23 +204,22 @@ export default function DashboardScreen() {
           </Card>
         ) : data ? (
           <>
-            {/* Hero Balance Card */}
-            <LinearGradient
-              colors={
-                isDark
-                  ? ['#0F2438', '#0D1B2E', '#0B1526']
-                  : ['#0B1120', '#16233B', '#1B2E4B']
-              }
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
+            {/* Obsidian Bento Hero Card */}
+            <View
               style={[
                 styles.heroCard,
+                {
+                  backgroundColor: isDark ? '#111113' : '#FFFFFF',
+                  borderColor: isDark
+                    ? 'rgba(255, 255, 255, 0.08)'
+                    : '#EAEAEA',
+                },
                 data.isEstimated && styles.heroCardEstimated,
               ]}>
               <View style={styles.heroTopRow}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={[Typography.caption, { color: Palette.slate300 }]}>
-                    Available Balance
+                <View style={styles.heroLabelRow}>
+                  <Text style={[styles.heroMicroLabel, { color: colors.textMuted }]}>
+                    AVAILABLE BALANCE
                   </Text>
                   <Pressable
                     onPress={() => {
@@ -197,9 +229,9 @@ export default function DashboardScreen() {
                     hitSlop={10}
                     accessibilityLabel={hideBalance ? 'Show balance' : 'Hide balance'}>
                     {hideBalance ? (
-                      <EyeOff size={15} color={Palette.slate400} />
+                      <EyeOff size={15} color={colors.textMuted} />
                     ) : (
-                      <Eye size={15} color={Palette.slate400} />
+                      <Eye size={15} color={colors.textMuted} />
                     )}
                   </Pressable>
                 </View>
@@ -210,7 +242,7 @@ export default function DashboardScreen() {
               </View>
 
               {hideBalance ? (
-                <Text style={[Typography.hero, { color: Palette.white, marginTop: 6 }]}>
+                <Text style={[styles.heroBalanceText, { color: colors.text }]}>
                   ₹•••••
                 </Text>
               ) : (
@@ -218,63 +250,166 @@ export default function DashboardScreen() {
                   value={data.availableBalance}
                   prefix="₹"
                   decimals={0}
-                  style={[Typography.hero, { color: Palette.white, marginTop: 6 }]}
+                  style={[styles.heroBalanceText, { color: colors.text }]}
                 />
               )}
 
-              <View style={styles.safeSpendPill}>
+              <View
+                style={[
+                  styles.heroFooter,
+                  { borderTopColor: colors.borderSubtle },
+                ]}>
                 <Text
                   style={[
                     Typography.caption,
-                    { color: Palette.emerald400, fontWeight: '700' },
+                    styles.tabularText,
+                    { color: colors.textMuted },
                   ]}>
-                  Safe to Spend Today:{' '}
-                  {hideBalance ? '₹••••' : `${formatCurrency(safeToSpend)} / day`}
-                </Text>
-                <Text style={[Typography.micro, { color: Palette.slate400 }]}>
-                  {daysLeft}d left
-                </Text>
-              </View>
-
-              <View style={styles.heroStatsRow}>
-                <View style={styles.heroStat}>
-                  <View style={[styles.statIcon, { backgroundColor: 'rgba(16, 185, 129, 0.18)' }]}>
-                    <ArrowDownLeft size={16} color={Palette.emerald400} />
-                  </View>
-                  <View>
-                    <Text style={[Typography.micro, { color: Palette.slate400 }]}>
-                      INCOME
-                    </Text>
-                    <Text style={[Typography.title3, { color: Palette.emerald400 }]}>
-                      {hideBalance ? '₹•••••' : formatCurrency(data.totalIncome)}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.heroDivider} />
-
-                <View style={styles.heroStat}>
-                  <View style={[styles.statIcon, { backgroundColor: 'rgba(244, 63, 94, 0.18)' }]}>
-                    <ArrowUpRight size={16} color={Palette.rose400} />
-                  </View>
-                  <View>
-                    <Text style={[Typography.micro, { color: Palette.slate400 }]}>
-                      EXPENSES
-                    </Text>
-                    <Text style={[Typography.title3, { color: Palette.rose400 }]}>
-                      {hideBalance ? '₹•••••' : formatCurrency(data.totalExpenses)}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-
-              <View style={styles.netWorthRow}>
-                <Text style={[Typography.micro, { color: Palette.slate400 }]}>
                   Savings {hideBalance ? '₹•••••' : formatCurrency(data.currentSavings)} · Debt{' '}
                   {hideBalance ? '₹•••••' : formatCurrency(data.existingDebt)}
                 </Text>
               </View>
-            </LinearGradient>
+            </View>
+
+            {/* 2-Column Bento Sub-Grid */}
+            <View style={styles.bentoGrid}>
+              {/* Left Bento Tile: Safe to Spend */}
+              <View
+                style={[
+                  styles.bentoTile,
+                  {
+                    backgroundColor: isDark ? '#111113' : '#FFFFFF',
+                    borderColor: colors.border,
+                  },
+                ]}>
+                <View style={styles.bentoHeader}>
+                  <Text style={[styles.bentoLabel, { color: colors.textMuted }]}>
+                    SAFE TO SPEND
+                  </Text>
+                  <Text
+                    style={[
+                      Typography.micro,
+                      {
+                        color: isOverPace ? colors.warning : colors.success,
+                        fontWeight: '700',
+                      },
+                    ]}>
+                    {daysLeft}d left
+                  </Text>
+                </View>
+
+                <View style={styles.bentoValueBlock}>
+                  <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    style={[styles.bentoPrimaryValue, { color: colors.text }]}>
+                    {hideBalance ? '₹••••' : formatCurrency(safeToSpend)}
+                    <Text
+                      style={[
+                        Typography.caption,
+                        { color: colors.textMuted, fontWeight: '500' },
+                      ]}>
+                      {' '}
+                      / day
+                    </Text>
+                  </Text>
+                </View>
+
+                <View style={styles.bentoPaceWrap}>
+                  <ProgressBar
+                    progress={paceProgress}
+                    color={isOverPace ? Palette.amber500 : Palette.emerald500}
+                    height={5}
+                  />
+                  <Text
+                    style={[
+                      Typography.micro,
+                      {
+                        color: isOverPace ? colors.warning : colors.textMuted,
+                      },
+                    ]}>
+                    {isOverPace ? 'Above daily pace' : 'Within daily pace'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Right Bento Tile: Cashflow */}
+              <View
+                style={[
+                  styles.bentoTile,
+                  {
+                    backgroundColor: isDark ? '#111113' : '#FFFFFF',
+                    borderColor: colors.border,
+                  },
+                ]}>
+                <View style={styles.bentoHeader}>
+                  <Text style={[styles.bentoLabel, { color: colors.textMuted }]}>
+                    CASHFLOW
+                  </Text>
+                  <View
+                    style={[
+                      styles.rateBadge,
+                      {
+                        backgroundColor:
+                          savingsRate >= 0
+                            ? colors.successSoft
+                            : colors.dangerSoft,
+                      },
+                    ]}>
+                    <Text
+                      style={[
+                        styles.rateBadgeText,
+                        {
+                          color:
+                            savingsRate >= 0 ? colors.success : colors.danger,
+                        },
+                      ]}>
+                      {hideBalance
+                        ? '••% NET'
+                        : `${savingsRate >= 0 ? '+' : ''}${savingsRate}% NET`}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.cashflowStack}>
+                  <View style={styles.cashflowRow}>
+                    <Text style={[Typography.caption, { color: colors.textMuted }]}>
+                      In
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.cashflowAmount,
+                        {
+                          color: isDark
+                            ? Palette.emerald400
+                            : Palette.emerald600,
+                        },
+                      ]}>
+                      {hideBalance ? '₹•••••' : formatCurrency(data.totalIncome)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.cashflowRow}>
+                    <Text style={[Typography.caption, { color: colors.textMuted }]}>
+                      Out
+                    </Text>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.cashflowAmount,
+                        {
+                          color: isDark ? Palette.rose400 : Palette.rose500,
+                        },
+                      ]}>
+                      {hideBalance
+                        ? '₹•••••'
+                        : formatCurrency(data.totalExpenses)}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </View>
 
             {/* 4-Column Quick Actions (Fintech RoundBtn Pattern) */}
             <View style={styles.quickActionsRow}>
@@ -831,7 +966,8 @@ export default function DashboardScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   scroll: {
-    padding: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
     paddingBottom: 100,
     gap: Spacing.lg,
   },
@@ -869,67 +1005,124 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     borderWidth: 1,
   },
-  loadingWrap: {
-    paddingVertical: 64,
-    alignItems: 'center',
+  skeletonWrap: {
+    gap: Spacing.md,
+  },
+  skeletonRow: {
+    flexDirection: 'row',
+    gap: Spacing.md,
+  },
+  skeletonHalf: {
+    flex: 1,
+  },
+  skeletonBlock: {
+    backgroundColor: '#18181B',
+    opacity: 0.72,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
   },
   heroCard: {
-    borderRadius: Radii.xxl,
+    borderRadius: 24,
     padding: Spacing.xl,
     borderWidth: 1,
-    borderColor: 'rgba(148, 163, 184, 0.16)',
   },
   heroCardEstimated: {
     borderStyle: 'dashed',
     borderWidth: 1.5,
     borderColor: 'rgba(245, 158, 11, 0.45)',
   },
-  safeSpendPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 7,
-    borderRadius: Radii.md,
-    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.25)',
-  },
   heroTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  heroStatsRow: {
+  heroLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: Spacing.xl,
-    paddingTop: Spacing.lg,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(148, 163, 184, 0.15)',
+    gap: 8,
   },
-  heroStat: {
-    flex: 1,
+  heroMicroLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1.1,
+  },
+  heroBalanceText: {
+    fontSize: 40,
+    fontWeight: '800',
+    letterSpacing: -1.4,
+    lineHeight: 46,
+    fontVariant: ['tabular-nums'],
+    marginTop: 10,
+  },
+  heroFooter: {
+    marginTop: Spacing.lg,
+    paddingTop: Spacing.md,
+    borderTopWidth: 1,
+  },
+  tabularText: {
+    fontVariant: ['tabular-nums'],
+  },
+  bentoGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'stretch',
     gap: 10,
   },
-  heroDivider: {
-    width: 1,
-    height: 34,
-    backgroundColor: 'rgba(148, 163, 184, 0.18)',
-    marginHorizontal: Spacing.md,
+  bentoTile: {
+    flex: 1,
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+    padding: Spacing.lg,
+    justifyContent: 'space-between',
+    gap: Spacing.md,
   },
-  statIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  bentoHeader: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
   },
-  netWorthRow: {
-    marginTop: Spacing.md,
+  bentoLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.9,
+  },
+  bentoValueBlock: {
+    gap: 2,
+  },
+  bentoPrimaryValue: {
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+    fontVariant: ['tabular-nums'],
+  },
+  bentoPaceWrap: {
+    gap: 6,
+  },
+  rateBadge: {
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: Radii.pill,
+  },
+  rateBadgeText: {
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    fontVariant: ['tabular-nums'],
+  },
+  cashflowStack: {
+    gap: 8,
+  },
+  cashflowRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  cashflowAmount: {
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: -0.3,
+    fontVariant: ['tabular-nums'],
   },
   askNemoBar: {
     flexDirection: 'row',

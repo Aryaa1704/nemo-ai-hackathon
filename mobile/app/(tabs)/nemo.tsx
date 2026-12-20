@@ -12,7 +12,6 @@ import {
 } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -24,6 +23,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NemoMascot } from '../../components/nemo/NemoMascot';
@@ -52,6 +59,70 @@ const FOLLOW_UP_PROMPTS = [
   'Add ₹250 for Coffee',
   'Where am I spending most?',
 ];
+
+function TypingDot({ delay, color }: { delay: number; color: string }) {
+  const pulse = useSharedValue(0.35);
+
+  useEffect(() => {
+    pulse.value = withDelay(
+      delay,
+      withRepeat(
+        withSequence(
+          withTiming(1, { duration: 420 }),
+          withTiming(0.35, { duration: 420 })
+        ),
+        -1,
+        false
+      )
+    );
+  }, [delay, pulse]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: pulse.value,
+    transform: [{ scale: 0.8 + pulse.value * 0.3 }],
+  }));
+
+  return (
+    <Animated.View
+      style={[
+        styles.typingDot,
+        { backgroundColor: color },
+        animStyle,
+      ]}
+    />
+  );
+}
+
+function NemoTypingPill({
+  label = 'Nemo is typing...',
+  surfaceColor,
+  borderColor,
+  dotColor,
+  textColor,
+}: {
+  label?: string;
+  surfaceColor: string;
+  borderColor: string;
+  dotColor: string;
+  textColor: string;
+}) {
+  return (
+    <View
+      style={[
+        styles.typingPill,
+        { backgroundColor: surfaceColor, borderColor },
+      ]}>
+      <View style={styles.typingDotsRow}>
+        <TypingDot delay={0} color={dotColor} />
+        <TypingDot delay={160} color={dotColor} />
+        <TypingDot delay={320} color={dotColor} />
+      </View>
+      <Text style={[Typography.caption, { color: textColor, fontWeight: '600' }]}>
+        {label}
+      </Text>
+    </View>
+  );
+}
 
 export default function NemoCompanionScreen() {
   const { colors } = useTheme();
@@ -378,6 +449,17 @@ export default function NemoCompanionScreen() {
             onContentSizeChange={() =>
               listRef.current?.scrollToEnd({ animated: true })
             }
+            ListFooterComponent={
+              sending || loadingHistory ? (
+                <NemoTypingPill
+                  label={loadingHistory && !sending ? 'Loading chat...' : 'Nemo is typing...'}
+                  surfaceColor={colors.surface}
+                  borderColor={colors.border}
+                  dotColor={colors.primary}
+                  textColor={colors.textSecondary}
+                />
+              ) : undefined
+            }
             renderItem={({ item }) => {
               const isUser = item.role === 'user';
               return (
@@ -490,16 +572,19 @@ export default function NemoCompanionScreen() {
                 backgroundColor: isListening
                   ? colors.danger
                   : colors.surfaceHighlight,
+                opacity: isTranscribing ? 0.6 : 1,
               },
             ]}>
-            {isTranscribing ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Mic
-                size={18}
-                color={isListening ? Palette.white : colors.textSecondary}
-              />
-            )}
+            <Mic
+              size={18}
+              color={
+                isListening
+                  ? Palette.white
+                  : isTranscribing
+                    ? colors.primary
+                    : colors.textSecondary
+              }
+            />
           </Pressable>
 
           <TextInput
@@ -546,18 +631,15 @@ export default function NemoCompanionScreen() {
                   input.trim() && !sending
                     ? colors.primary
                     : colors.surfaceHighlight,
+                opacity: sending ? 0.6 : 1,
               },
             ]}>
-            {sending ? (
-              <ActivityIndicator size="small" color={Palette.navy950} />
-            ) : (
-              <Send
-                size={17}
-                color={
-                  input.trim() ? Palette.navy950 : colors.textMuted
-                }
-              />
-            )}
+            <Send
+              size={17}
+              color={
+                input.trim() && !sending ? Palette.navy950 : colors.textMuted
+              }
+            />
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -723,6 +805,26 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
     borderRadius: Radii.xl,
+  },
+  typingPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 10,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+  },
+  typingDotsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  typingDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
   },
   actionCard: {
     gap: 6,

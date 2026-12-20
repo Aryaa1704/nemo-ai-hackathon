@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as DocumentPicker from 'expo-document-picker';
 import { useFocusEffect } from 'expo-router';
 import {
@@ -10,9 +11,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react-native';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Modal,
   Pressable,
   RefreshControl,
@@ -58,6 +58,8 @@ import {
 } from '../../utils/format';
 
 type SectionTab = 'transactions' | 'budgets' | 'goals';
+
+const FINANCES_CACHE_KEY = '@nemo_cache_finances';
 
 const CATEGORY_ALIASES: Record<string, string> = {
   Transportation: 'Transport',
@@ -122,6 +124,30 @@ export default function FinancesScreen() {
   const hasLoadedRef = useRef(false);
   const inFlightRef = useRef(false);
 
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(FINANCES_CACHE_KEY)
+      .then((raw) => {
+        if (!active || !raw || hasLoadedRef.current) return;
+        const parsed = JSON.parse(raw) as {
+          transactions?: Transaction[];
+          budgets?: Budget[];
+          goals?: SavingsGoal[];
+        };
+        if (parsed) {
+          setTransactions(parsed.transactions || []);
+          setBudgets(parsed.budgets || []);
+          setGoals(parsed.goals || []);
+          hasLoadedRef.current = true;
+          setLoading(false);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const loadAll = useCallback(async (isRefresh = false) => {
     if (inFlightRef.current && !isRefresh) return;
     inFlightRef.current = true;
@@ -134,10 +160,21 @@ export default function FinancesScreen() {
         api.getBudgets(),
         api.getGoals(),
       ]);
-      setTransactions(txRes.transactions || []);
-      setBudgets(budRes.budgets || []);
-      setGoals(goalRes.goals || []);
+      const nextTx = txRes.transactions || [];
+      const nextBud = budRes.budgets || [];
+      const nextGoals = goalRes.goals || [];
+      setTransactions(nextTx);
+      setBudgets(nextBud);
+      setGoals(nextGoals);
       hasLoadedRef.current = true;
+      AsyncStorage.setItem(
+        FINANCES_CACHE_KEY,
+        JSON.stringify({
+          transactions: nextTx,
+          budgets: nextBud,
+          goals: nextGoals,
+        })
+      ).catch(() => {});
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Failed to load finances.');
     } finally {
@@ -441,11 +478,7 @@ export default function FinancesScreen() {
                   opacity: importingPdf ? 0.7 : 1,
                 },
               ]}>
-              {importingPdf ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : (
-                <FileText size={16} color={colors.primary} />
-              )}
+              <FileText size={16} color={colors.primary} />
               <Text style={[Typography.caption, { color: colors.text, fontWeight: '600' }]}>
                 {importingPdf ? 'Parsing...' : 'Import PDF'}
               </Text>
@@ -528,13 +561,20 @@ export default function FinancesScreen() {
           </Card>
         ) : null}
 
-        {loading && transactions.length === 0 ? (
-          <ActivityIndicator
-            size="large"
-            color={colors.primary}
-            style={{ marginTop: 48 }}
-          />
-        ) : null}
+        {loading &&
+        transactions.length === 0 &&
+        budgets.length === 0 &&
+        goals.length === 0 ? (
+          <View style={styles.skeletonList}>
+            {[0, 1, 2, 3, 4].map((idx) => (
+              <View
+                key={idx}
+                style={[styles.skeletonCard, { height: idx === 0 ? 46 : 70 }]}
+              />
+            ))}
+          </View>
+        ) : (
+          <>
 
         {/* TRANSACTIONS TAB */}
         {activeTab === 'transactions' && (
@@ -805,6 +845,8 @@ export default function FinancesScreen() {
               })
             )}
           </View>
+        )}
+          </>
         )}
       </ScrollView>
 
@@ -1283,6 +1325,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xl,
     paddingBottom: Spacing.xxxl,
     gap: Spacing.md,
+  },
+  skeletonList: {
+    gap: Spacing.md,
+  },
+  skeletonCard: {
+    backgroundColor: '#18181B',
+    opacity: 0.72,
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.05)',
   },
   filterRow: {
     flexDirection: 'row',
