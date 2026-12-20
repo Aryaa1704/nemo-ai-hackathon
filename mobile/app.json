@@ -35,6 +35,15 @@
           "resizeMode": "contain",
           "backgroundColor": "#0B1120"
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": false,
+            "extraProguardRules": "-dontwarn expo.modules.av.**\n-dontwarn expo.modules.core.**\n-dontwarn expo.modules.kotlin.**"
+          }
+        }
       ]
     ],
     "experiments": {
