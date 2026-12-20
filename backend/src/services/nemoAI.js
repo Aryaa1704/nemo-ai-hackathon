@@ -1255,6 +1255,7 @@ module.exports = {
   processVoiceOnboarding,
   transcribeAudio,
   callAIWaterfall,
+  extractJsonObject,
   normalizeCategory,
   loadUserFinancialContext,
 };

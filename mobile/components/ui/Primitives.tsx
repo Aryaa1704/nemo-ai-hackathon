@@ -247,23 +247,41 @@ export function AnimatedNumber({
   style?: StyleProp<TextStyle>;
 }) {
   const safeValue = typeof value === 'number' && Number.isFinite(value) ? value : 0;
-  const anim = useRef(new Animated.Value(0)).current;
+  const prevValueRef = useRef(0);
   const [displayValue, setDisplayValue] = useState(0);
 
   useEffect(() => {
-    const id = anim.addListener(({ value: v }) => {
-      setDisplayValue(v);
-    });
-    Animated.timing(anim, {
-      toValue: safeValue,
-      duration: 520,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-    return () => {
-      anim.removeListener(id);
+    const startValue = prevValueRef.current;
+    const diff = safeValue - startValue;
+
+    if (Math.abs(diff) < (decimals === 0 ? 1 : 0.01)) {
+      prevValueRef.current = safeValue;
+      setDisplayValue(safeValue);
+      return;
+    }
+
+    const totalSteps = 10;
+    const stepMs = 32; // ~320ms total, capped at 10 re-renders
+    let step = 0;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    const tick = () => {
+      step += 1;
+      const t = step / totalSteps;
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = step >= totalSteps ? safeValue : startValue + diff * eased;
+      prevValueRef.current = next;
+      setDisplayValue(next);
+      if (step < totalSteps) {
+        timer = setTimeout(tick, stepMs);
+      }
     };
-  }, [safeValue, anim]);
+
+    timer = setTimeout(tick, stepMs);
+    return () => {
+      if (timer) clearTimeout(timer);
+    };
+  }, [safeValue, decimals]);
 
   const isNegative = displayValue < 0;
   const formatted = new Intl.NumberFormat('en-IN', {

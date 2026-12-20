@@ -110,7 +110,7 @@ export default function OnboardingScreen() {
   const { user, refreshMe, bumpDashboard } = useAuth();
 
   const [step, setStep] = useState(0);
-  const [voiceMode, setVoiceMode] = useState(false);
+  const [voiceMode, setVoiceMode] = useState(true);
   const [speechEnabled, setSpeechEnabled] = useState(true);
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [transcript, setTranscript] = useState('');
@@ -164,6 +164,10 @@ export default function OnboardingScreen() {
   } = useVoiceRecorder({
     onTranscript: (text) => {
       setTranscript(text);
+    },
+    onFinalTranscript: (text) => {
+      setTranscript('');
+      handleSendVoiceTranscript(text);
     },
     onError: (msg) => {
       setError(msg);
@@ -299,10 +303,7 @@ export default function OnboardingScreen() {
   const handleToggleMic = async () => {
     triggerHaptic('medium');
     setError(null);
-    const finalText = await toggleRecording();
-    if (finalText) {
-      await handleSendVoiceTranscript(finalText);
-    }
+    await toggleRecording();
   };
 
   const handlePickPdf = async () => {
@@ -490,7 +491,7 @@ export default function OnboardingScreen() {
                   Typography.caption,
                   { color: voiceMode ? colors.primary : colors.textSecondary },
                 ]}>
-                {voiceMode ? 'Voice On' : 'Voice Mode'}
+                {voiceMode ? 'Switch to typing' : 'Voice Mode'}
               </Text>
             </Pressable>
           </View>

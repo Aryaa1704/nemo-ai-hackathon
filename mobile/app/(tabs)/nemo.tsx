@@ -79,6 +79,10 @@ export default function NemoCompanionScreen() {
     onTranscript: (text) => {
       setInput(text);
     },
+    onFinalTranscript: (text) => {
+      setInput('');
+      handleSend(text);
+    },
     onError: (msg) => {
       setError(msg);
     },
@@ -236,11 +240,12 @@ export default function NemoCompanionScreen() {
   const handleToggleMic = async () => {
     triggerHaptic('medium');
     setError(null);
-    const finalText = await toggleRecording();
-    if (finalText) {
-      setInput('');
-      await handleSend(finalText);
-    }
+    await toggleRecording();
+  };
+
+  const handleMascotPress = () => {
+    triggerHaptic('light');
+    setExpression((prev) => (prev === 'celebrating' ? 'happy' : 'celebrating'));
   };
 
   return (
@@ -258,6 +263,7 @@ export default function NemoCompanionScreen() {
             expression={expression}
             size={48}
             speaking={isSpeaking || sending}
+            onPress={handleMascotPress}
           />
           <View>
             <Text style={[Typography.title3, { color: colors.text }]}>Nemo AI</Text>
@@ -321,7 +327,12 @@ export default function NemoCompanionScreen() {
         keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}>
         {messages.length === 0 && !loadingHistory ? (
           <View style={styles.emptyState}>
-            <NemoMascot expression="happy" size={120} />
+            <NemoMascot
+              expression={expression}
+              size={120}
+              speaking={isSpeaking || sending}
+              onPress={handleMascotPress}
+            />
             <Text
               style={[
                 Typography.title2,

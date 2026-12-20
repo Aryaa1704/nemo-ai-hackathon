@@ -3,6 +3,7 @@ import {
   Animated,
   Easing as RNEasing,
   Image,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -22,6 +23,7 @@ export interface NemoMascotProps {
   size?: number;
   speaking?: boolean;
   statusText?: string;
+  onPress?: () => void;
 }
 
 const NEMO_PRIMARY: ImageSourcePropType = require('../../assets/nemo/nemo-primary.png');
@@ -111,6 +113,7 @@ function ReanimatedNemoMascot({
   size = 120,
   speaking = false,
   statusText,
+  onPress,
 }: NemoMascotProps) {
   const R = ReanimatedLib!;
   const AnimatedView = R.default.View;
@@ -119,11 +122,23 @@ function ReanimatedNemoMascot({
 
   const floatY = R.useSharedValue(0);
   const scale = R.useSharedValue(1);
+  const pressScale = R.useSharedValue(1);
   const rotateDeg = R.useSharedValue(0);
   const glowOpacity = R.useSharedValue(0.35);
   const ringScale = R.useSharedValue(1);
   const ringOpacity = R.useSharedValue(0);
   const speakWave = R.useSharedValue(0);
+
+  const handlePress = () => {
+    if (!onPress) return;
+    const { withSequence, withTiming, withSpring, Easing } = R;
+    pressScale.value = withSequence(
+      withTiming(0.92, { duration: 90, easing: Easing.out(Easing.quad) }),
+      withSpring(1.06, { damping: 7, stiffness: 260 }),
+      withSpring(1, { damping: 10, stiffness: 200 })
+    );
+    onPress();
+  };
 
   useEffect(() => {
     const { withRepeat, withSequence, withTiming, withSpring, cancelAnimation, Easing } = R;
@@ -138,22 +153,36 @@ function ReanimatedNemoMascot({
     if (expression === 'idle') {
       floatY.value = withRepeat(
         withSequence(
-          withTiming(-5, { duration: 1800, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0, { duration: 1800, easing: Easing.inOut(Easing.sin) })
+          withTiming(-6, { duration: 1600, easing: Easing.inOut(Easing.sin) }),
+          withTiming(2, { duration: 1600, easing: Easing.inOut(Easing.sin) })
         ),
         -1,
         false
       );
       scale.value = withRepeat(
         withSequence(
-          withTiming(1.03, { duration: 1800, easing: Easing.inOut(Easing.sin) }),
-          withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.sin) })
+          withTiming(1.04, { duration: 1600, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0.99, { duration: 1600, easing: Easing.inOut(Easing.sin) })
         ),
         -1,
         false
       );
-      rotateDeg.value = withTiming(0, { duration: 300 });
-      glowOpacity.value = withTiming(0.45, { duration: 400 });
+      rotateDeg.value = withRepeat(
+        withSequence(
+          withTiming(-1.5, { duration: 2400, easing: Easing.inOut(Easing.sin) }),
+          withTiming(1.5, { duration: 2400, easing: Easing.inOut(Easing.sin) })
+        ),
+        -1,
+        true
+      );
+      glowOpacity.value = withRepeat(
+        withSequence(
+          withTiming(0.6, { duration: 1600, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0.35, { duration: 1600, easing: Easing.inOut(Easing.sin) })
+        ),
+        -1,
+        false
+      );
       ringScale.value = withTiming(1, { duration: 300 });
       ringOpacity.value = withTiming(0, { duration: 300 });
     } else if (expression === 'happy') {
@@ -312,8 +341,8 @@ function ReanimatedNemoMascot({
     if (speaking) {
       speakWave.value = withRepeat(
         withSequence(
-          withTiming(1, { duration: 340, easing: Easing.inOut(Easing.sin) }),
-          withTiming(0.15, { duration: 340, easing: Easing.inOut(Easing.sin) })
+          withTiming(1, { duration: 320, easing: Easing.inOut(Easing.sin) }),
+          withTiming(0, { duration: 320, easing: Easing.inOut(Easing.sin) })
         ),
         -1,
         false
@@ -326,7 +355,7 @@ function ReanimatedNemoMascot({
   const bodyAnimatedStyle = R.useAnimatedStyle(() => ({
     transform: [
       { translateY: floatY.value },
-      { scale: scale.value },
+      { scale: scale.value * pressScale.value },
       { rotate: `${rotateDeg.value}deg` },
     ],
   }));
@@ -342,8 +371,8 @@ function ReanimatedNemoMascot({
   }));
 
   const speakingAuraStyle = R.useAnimatedStyle(() => ({
-    opacity: speaking ? 0.35 + speakWave.value * 0.45 : 0,
-    transform: [{ scale: 1.04 + speakWave.value * 0.18 }],
+    opacity: speaking ? 0.3 + speakWave.value * 0.55 : 0,
+    transform: [{ scale: 1.04 + speakWave.value * 0.22 }],
   }));
 
   const waveBar1Style = R.useAnimatedStyle(() => ({
@@ -359,7 +388,12 @@ function ReanimatedNemoMascot({
   const badgeSize = Math.max(24, Math.round(size * 0.24));
 
   return (
-    <View style={styles.root}>
+    <Pressable
+      onPress={handlePress}
+      disabled={!onPress}
+      style={styles.root}
+      accessibilityRole={onPress ? 'button' : undefined}
+    >
       <View
         style={[
           styles.stage,
@@ -504,7 +538,7 @@ function ReanimatedNemoMascot({
           </Text>
         </View>
       )}
-    </View>
+    </Pressable>
   );
 }
 
@@ -516,14 +550,42 @@ function FallbackNemoMascot({
   size = 120,
   speaking = false,
   statusText,
+  onPress,
 }: NemoMascotProps) {
   const theme = EXPRESSION_THEMES[expression];
   const imageSource = theme.useAltPose || speaking ? NEMO_ALT : NEMO_PRIMARY;
 
   const floatAnim = useRef(new Animated.Value(0)).current;
   const scaleAnim = useRef(new Animated.Value(1)).current;
+  const pressScaleAnim = useRef(new Animated.Value(1)).current;
   const ringAnim = useRef(new Animated.Value(0)).current;
   const speakAnim = useRef(new Animated.Value(0)).current;
+
+  const handlePress = () => {
+    if (!onPress) return;
+    pressScaleAnim.stopAnimation();
+    Animated.sequence([
+      Animated.timing(pressScaleAnim, {
+        toValue: 0.92,
+        duration: 90,
+        easing: RNEasing.out(RNEasing.quad),
+        useNativeDriver: true,
+      }),
+      Animated.spring(pressScaleAnim, {
+        toValue: 1.06,
+        friction: 4,
+        tension: 200,
+        useNativeDriver: true,
+      }),
+      Animated.spring(pressScaleAnim, {
+        toValue: 1,
+        friction: 5,
+        tension: 180,
+        useNativeDriver: true,
+      }),
+    ]).start();
+    onPress();
+  };
 
   useEffect(() => {
     floatAnim.stopAnimation();
@@ -533,13 +595,13 @@ function FallbackNemoMascot({
     const floatLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(floatAnim, {
-          toValue: expression === 'celebrating' ? -8 : -4,
+          toValue: expression === 'celebrating' ? -8 : -6,
           duration: expression === 'celebrating' ? 420 : 1500,
           easing: RNEasing.inOut(RNEasing.sin),
           useNativeDriver: true,
         }),
         Animated.timing(floatAnim, {
-          toValue: 0,
+          toValue: expression === 'celebrating' ? 0 : 1,
           duration: expression === 'celebrating' ? 420 : 1500,
           easing: RNEasing.inOut(RNEasing.sin),
           useNativeDriver: true,
@@ -631,7 +693,12 @@ function FallbackNemoMascot({
   );
 
   return (
-    <View style={styles.root}>
+    <Pressable
+      onPress={handlePress}
+      disabled={!onPress}
+      style={styles.root}
+      accessibilityRole={onPress ? 'button' : undefined}
+    >
       <View style={[styles.stage, { width: size * 1.24, height: size * 1.24 }]}>
         <View
           style={[
@@ -671,13 +738,13 @@ function FallbackNemoMascot({
                 borderColor: theme.accent,
                 opacity: speakAnim.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [0.35, 0.85],
+                  outputRange: [0.3, 0.85],
                 }),
                 transform: [
                   {
                     scale: speakAnim.interpolate({
                       inputRange: [0, 1],
-                      outputRange: [1.04, 1.18],
+                      outputRange: [1.04, 1.22],
                     }),
                   },
                 ],
@@ -690,7 +757,10 @@ function FallbackNemoMascot({
           style={[
             styles.avatarWrap,
             {
-              transform: [{ translateY: floatAnim }, { scale: scaleAnim }],
+              transform: [
+                { translateY: floatAnim },
+                { scale: Animated.multiply(scaleAnim, pressScaleAnim) },
+              ],
             },
           ]}
         >
@@ -812,7 +882,7 @@ function FallbackNemoMascot({
           </Text>
         </View>
       )}
-    </View>
+    </Pressable>
   );
 }
 

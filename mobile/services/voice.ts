@@ -37,6 +37,7 @@ type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 
 export interface UseVoiceRecorderOptions {
   onTranscript?: (text: string, isFinal: boolean) => void;
+  onFinalTranscript?: (text: string) => void;
   onError?: (message: string) => void;
 }
 
@@ -49,8 +50,28 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
   const recordingRef = useRef<Audio.Recording | null>(null);
   const webRecRef = useRef<SpeechRecognitionLike | null>(null);
   const latestTranscriptRef = useRef('');
+  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const finalEmittedRef = useRef(false);
   const optionsRef = useRef(options);
   optionsRef.current = options;
+
+  const clearSilenceTimer = useCallback(() => {
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }, []);
+
+  const emitFinalTranscript = useCallback(
+    (rawText: string) => {
+      const finalText = rawText.trim();
+      if (!finalText || finalEmittedRef.current) return;
+      finalEmittedRef.current = true;
+      clearSilenceTimer();
+      optionsRef.current?.onFinalTranscript?.(finalText);
+    },
+    [clearSilenceTimer]
+  );
 
   const reportError = useCallback((msg: string) => {
     setError(msg);
@@ -63,6 +84,7 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
 
   useEffect(() => {
     return () => {
+      clearSilenceTimer();
       if (webRecRef.current) {
         try {
           webRecRef.current.abort?.();
@@ -77,11 +99,13 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
         recordingRef.current = null;
       }
     };
-  }, []);
+  }, [clearSilenceTimer]);
 
   const startRecording = useCallback(async () => {
     setError(null);
     latestTranscriptRef.current = '';
+    finalEmittedRef.current = false;
+    clearSilenceTimer();
 
     if (Platform.OS === 'web') {
       if (typeof window === 'undefined') {
@@ -106,7 +130,7 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
         const rec = new SpeechRec();
         rec.lang = 'en-US';
         rec.interimResults = true;
-        rec.continuous = true;
+        rec.continuous = false;
 
         rec.onresult = (event: SpeechRecognitionEventLike) => {
           const results = Array.from(event.results);
@@ -121,9 +145,38 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
           latestTranscriptRef.current = text;
           setTranscript(text);
           optionsRef.current?.onTranscript?.(text, isFinal);
+
+          clearSilenceTimer();
+
+          if (isFinal) {
+            if (text) {
+              try {
+                rec.stop();
+              } catch {
+                // ignore
+              }
+              webRecRef.current = null;
+              setIsRecording(false);
+              emitFinalTranscript(text);
+            }
+          } else {
+            silenceTimerRef.current = setTimeout(() => {
+              if (webRecRef.current) {
+                try {
+                  webRecRef.current.stop();
+                } catch {
+                  // ignore
+                }
+                webRecRef.current = null;
+              }
+              setIsRecording(false);
+              emitFinalTranscript(latestTranscriptRef.current);
+            }, 1500);
+          }
         };
 
         rec.onerror = (event: SpeechRecognitionErrorEventLike) => {
+          clearSilenceTimer();
           setIsRecording(false);
           webRecRef.current = null;
           if (
@@ -142,8 +195,12 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
         };
 
         rec.onend = () => {
+          clearSilenceTimer();
           setIsRecording(false);
           webRecRef.current = null;
+          if (latestTranscriptRef.current.trim()) {
+            emitFinalTranscript(latestTranscriptRef.current);
+          }
         };
 
         webRecRef.current = rec;
@@ -187,10 +244,11 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
           : 'Could not start audio recording.'
       );
     }
-  }, [reportError]);
+  }, [clearSilenceTimer, emitFinalTranscript, reportError]);
 
   const stopRecording = useCallback(async (): Promise<string | null> => {
     if (Platform.OS === 'web') {
+      clearSilenceTimer();
       if (webRecRef.current) {
         try {
           webRecRef.current.stop();
@@ -201,6 +259,9 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
       }
       setIsRecording(false);
       const finalText = latestTranscriptRef.current.trim();
+      if (finalText) {
+        emitFinalTranscript(finalText);
+      }
       return finalText || null;
     }
 
@@ -231,6 +292,7 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
         latestTranscriptRef.current = text;
         setTranscript(text);
         optionsRef.current?.onTranscript?.(text, true);
+        optionsRef.current?.onFinalTranscript?.(text);
         return text;
       }
 
@@ -248,7 +310,7 @@ export function useVoiceRecorder(options?: UseVoiceRecorderOptions) {
     } finally {
       setIsTranscribing(false);
     }
-  }, [reportError]);
+  }, [clearSilenceTimer, emitFinalTranscript, reportError]);
 
   const toggleRecording = useCallback(async (): Promise<string | null> => {
     if (isRecording) {

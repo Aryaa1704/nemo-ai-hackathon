@@ -1,5 +1,5 @@
 const pdfParse = require('pdf-parse');
-const { callAIWaterfall, normalizeCategory } = require('./nemoAI');
+const { callAIWaterfall, extractJsonObject, normalizeCategory } = require('./nemoAI');
 
 const RECURRING_KEYWORDS = [
   'netflix', 'spotify', 'amazon prime', 'prime video', 'hotstar', 'disney',
@@ -63,7 +63,32 @@ function normalizeDate(rawDate) {
     return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   }
 
-  // DD MMM YYYY (e.g. 15 Jan 2026 or 15-Jan-2026)
+  // DD-MMM-YYYY or DD MMM YYYY or DD-MMM-YY (e.g. 12-Dec-2026, 15 Jan 2026)
+  m = str.match(/^(\d{1,2})[\s-]([A-Za-z]{3,9})[\s-](\d{2,4})$/);
+  if (m) {
+    const months = {
+      jan: '01', january: '01',
+      feb: '02', february: '02',
+      mar: '03', march: '03',
+      apr: '04', april: '04',
+      may: '05',
+      jun: '06', june: '06',
+      jul: '07', july: '07',
+      aug: '08', august: '08',
+      sep: '09', sept: '09', september: '09',
+      oct: '10', october: '10',
+      nov: '11', november: '11',
+      dec: '12', december: '12',
+    };
+    const monthNum = months[m[2].toLowerCase()];
+    if (monthNum) {
+      const day = String(parseInt(m[1], 10)).padStart(2, '0');
+      const year = m[3].length === 2 ? `20${m[3]}` : m[3];
+      return `${year}-${monthNum}-${day}`;
+    }
+  }
+
+  // Fallback Date.parse
   const parsed = Date.parse(str);
   if (!Number.isNaN(parsed)) {
     return new Date(parsed).toISOString().slice(0, 10);
@@ -112,8 +137,8 @@ function parseStatementWithRegex(text) {
     .map((l) => l.trim())
     .filter((l) => l.length >= 10);
 
-  const dateRegex = /^(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}[\s-][A-Za-z]{3}[\s-]\d{2,4})\b/;
-  const amountRegex = /(?:[₹$€£]|Rs\.?|INR)?\s*([+-]?\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|[+-]?\d+(?:\.\d{1,2})?)\s*(CR|DR|Credit|Debit)?\b/gi;
+  const dateRegex = /^(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4}|\d{1,2}[\s-][A-Za-z]{3,9}[\s-]\d{2,4})\b/;
+  const amountRegex = /(?:[₹$€£]|Rs\.?|INR)?\s*([+-]?\d{1,3}(?:,\d{2,3})*(?:\.\d{1,2})?|[+-]?\d+(?:\.\d{1,2})?)\s*(?:\(?\s*(CR|DR|Credit|Debit)\.?\s*\)?)?(?=\s|$|\)|[^\w.])/gi;
 
   const extracted = [];
 
@@ -131,13 +156,18 @@ function parseStatementWithRegex(text) {
 
     const amountMatches = [...rest.matchAll(amountRegex)].filter((m) => {
       const numStr = m[1].replace(/,/g, '');
+      const digitsOnly = numStr.replace(/^[+-]/, '');
       const val = Math.abs(parseFloat(numStr));
-      return Number.isFinite(val) && val > 0 && (m[0].includes('.') || m[2] || /[₹$€£]|Rs/i.test(m[0]) || val >= 10);
+      if (!Number.isFinite(val) || val <= 0) return false;
+      const hasDecimalOrMarker = m[0].includes('.') || Boolean(m[2]) || /[₹$€£]|Rs|INR/i.test(m[0]);
+      // Skip long integer-only reference/UTR/cheque numbers (9+ digits without decimals or currency)
+      if (!hasDecimalOrMarker && digitsOnly.length >= 9) return false;
+      return hasDecimalOrMarker || val >= 10;
     });
 
     if (amountMatches.length === 0) continue;
 
-    // If there are multiple numbers (e.g., Debit/Credit + Running Balance), the transaction amount is usually the first or second-to-last
+    // If there are multiple numbers (e.g., Debit/Credit + Running Balance), the transaction amount is usually the second-to-last
     const chosen = amountMatches.length >= 2 ? amountMatches[amountMatches.length - 2] : amountMatches[0];
     const rawNum = parseFloat(chosen[1].replace(/,/g, ''));
     const marker = (chosen[2] || '').toUpperCase();
@@ -149,8 +179,8 @@ function parseStatementWithRegex(text) {
 
     const isCredit = marker === 'CR'
       || marker === 'CREDIT'
-      || rawNum > 0 && /\b(salary|credit|cr\b|refund|cashback|deposit|interest\s+credit|dividend)\b/i.test(line)
-      || (chosen[1].startsWith('+'));
+      || (rawNum > 0 && /\b(salary|credit|cr\b|refund|cashback|deposit|interest\s+credit|dividend)\b/i.test(description))
+      || chosen[1].startsWith('+');
 
     const isDebit = marker === 'DR'
       || marker === 'DEBIT'
@@ -196,31 +226,40 @@ async function parsePdfWithGeminiNative(buffer, systemPrompt) {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) return [];
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: systemPrompt }] },
-      contents: [
-        {
-          role: 'user',
-          parts: [
-            { text: 'Extract all transactions from this bank statement PDF.' },
-            { inlineData: { mimeType: 'application/pdf', data: buffer.toString('base64') } },
-          ],
-        },
-      ],
-      generationConfig: { temperature: 0.1, maxOutputTokens: 2500, responseMimeType: 'application/json' },
-    }),
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
   try {
-    const parsed = JSON.parse(rawText);
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: 'Extract all transactions from this bank statement PDF.' },
+              { inlineData: { mimeType: 'application/pdf', data: buffer.toString('base64') } },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0.1, maxOutputTokens: 2500, responseMimeType: 'application/json' },
+      }),
+    });
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      console.warn(`[pdfParser] Gemini Native PDF error ${res.status}:`, errText.slice(0, 300));
+      return [];
+    }
+    const data = await res.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const parsed = extractJsonObject(rawText);
+    if (!parsed) {
+      console.warn('[pdfParser] Gemini Native PDF returned unparseable JSON');
+      return [];
+    }
     const list = Array.isArray(parsed) ? parsed : parsed?.transactions;
     return normalizeTransactions(list);
-  } catch {
+  } catch (err) {
+    console.warn('[pdfParser] Gemini Native PDF request failed:', err.message);
     return [];
   }
 }
@@ -279,15 +318,19 @@ Rules:
         : aiResult.parsed.transactions;
       extractedTransactions = normalizeTransactions(rawList);
     }
+  }
 
-    if (extractedTransactions.length === 0) {
-      extractedTransactions = parseStatementWithRegex(rawText);
+  // Run Gemini Native PDF whenever AI waterfall failed or returned < 2 transactions
+  if (extractedTransactions.length < 2) {
+    const nativeTransactions = await parsePdfWithGeminiNative(buffer, systemPrompt);
+    if (nativeTransactions.length > extractedTransactions.length) {
+      extractedTransactions = nativeTransactions;
     }
   }
 
-  // Fallback to Gemini Native PDF (handles scanned PDFs or pdf-parse XRef errors)
-  if (extractedTransactions.length === 0) {
-    extractedTransactions = await parsePdfWithGeminiNative(buffer, systemPrompt);
+  // Regex fallback if both AI waterfall and Gemini Native PDF yielded no transactions
+  if (extractedTransactions.length === 0 && rawText) {
+    extractedTransactions = parseStatementWithRegex(rawText);
   }
 
   const summary = buildSummary(extractedTransactions);
