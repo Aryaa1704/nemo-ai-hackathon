@@ -4,8 +4,12 @@ import {
   ArrowDownLeft,
   ArrowRight,
   ArrowUpRight,
+  Eye,
+  EyeOff,
   MessageCircle,
   Mic,
+  PieChart,
+  Plus,
   Repeat,
   Sparkles,
   Target,
@@ -58,6 +62,7 @@ export default function DashboardScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [hideBalance, setHideBalance] = useState(false);
 
   const inFlightRef = useRef(false);
   const hasDataRef = useRef(false);
@@ -180,21 +185,42 @@ export default function DashboardScreen() {
                 data.isEstimated && styles.heroCardEstimated,
               ]}>
               <View style={styles.heroTopRow}>
-                <Text style={[Typography.caption, { color: Palette.slate300 }]}>
-                  Available Balance
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Text style={[Typography.caption, { color: Palette.slate300 }]}>
+                    Available Balance
+                  </Text>
+                  <Pressable
+                    onPress={() => {
+                      triggerHaptic('light');
+                      setHideBalance((v) => !v);
+                    }}
+                    hitSlop={10}
+                    accessibilityLabel={hideBalance ? 'Show balance' : 'Hide balance'}>
+                    {hideBalance ? (
+                      <EyeOff size={15} color={Palette.slate400} />
+                    ) : (
+                      <Eye size={15} color={Palette.slate400} />
+                    )}
+                  </Pressable>
+                </View>
                 <Badge
                   label={data.isEstimated ? 'ESTIMATED' : 'ACTUAL'}
                   tone={data.isEstimated ? 'warning' : 'primary'}
                 />
               </View>
 
-              <AnimatedNumber
-                value={data.availableBalance}
-                prefix="₹"
-                decimals={0}
-                style={[Typography.hero, { color: Palette.white, marginTop: 6 }]}
-              />
+              {hideBalance ? (
+                <Text style={[Typography.hero, { color: Palette.white, marginTop: 6 }]}>
+                  ₹•••••
+                </Text>
+              ) : (
+                <AnimatedNumber
+                  value={data.availableBalance}
+                  prefix="₹"
+                  decimals={0}
+                  style={[Typography.hero, { color: Palette.white, marginTop: 6 }]}
+                />
+              )}
 
               <View style={styles.safeSpendPill}>
                 <Text
@@ -202,7 +228,8 @@ export default function DashboardScreen() {
                     Typography.caption,
                     { color: Palette.emerald400, fontWeight: '700' },
                   ]}>
-                  Safe to Spend Today: {formatCurrency(safeToSpend)} / day
+                  Safe to Spend Today:{' '}
+                  {hideBalance ? '₹••••' : `${formatCurrency(safeToSpend)} / day`}
                 </Text>
                 <Text style={[Typography.micro, { color: Palette.slate400 }]}>
                   {daysLeft}d left
@@ -219,7 +246,7 @@ export default function DashboardScreen() {
                       INCOME
                     </Text>
                     <Text style={[Typography.title3, { color: Palette.emerald400 }]}>
-                      {formatCurrency(data.totalIncome)}
+                      {hideBalance ? '₹•••••' : formatCurrency(data.totalIncome)}
                     </Text>
                   </View>
                 </View>
@@ -235,7 +262,7 @@ export default function DashboardScreen() {
                       EXPENSES
                     </Text>
                     <Text style={[Typography.title3, { color: Palette.rose400 }]}>
-                      {formatCurrency(data.totalExpenses)}
+                      {hideBalance ? '₹•••••' : formatCurrency(data.totalExpenses)}
                     </Text>
                   </View>
                 </View>
@@ -243,11 +270,60 @@ export default function DashboardScreen() {
 
               <View style={styles.netWorthRow}>
                 <Text style={[Typography.micro, { color: Palette.slate400 }]}>
-                  Savings {formatCurrency(data.currentSavings)} · Debt{' '}
-                  {formatCurrency(data.existingDebt)}
+                  Savings {hideBalance ? '₹•••••' : formatCurrency(data.currentSavings)} · Debt{' '}
+                  {hideBalance ? '₹•••••' : formatCurrency(data.existingDebt)}
                 </Text>
               </View>
             </LinearGradient>
+
+            {/* 4-Column Quick Actions (Fintech RoundBtn Pattern) */}
+            <View style={styles.quickActionsRow}>
+              {[
+                {
+                  label: 'Expense',
+                  icon: <ArrowUpRight size={18} color={colors.danger} />,
+                  bg: colors.dangerSoft,
+                  route: '/(tabs)/finances' as const,
+                },
+                {
+                  label: 'Income',
+                  icon: <ArrowDownLeft size={18} color={colors.primary} />,
+                  bg: colors.primarySoft,
+                  route: '/(tabs)/finances' as const,
+                },
+                {
+                  label: 'Budgets',
+                  icon: <PieChart size={18} color={colors.secondary} />,
+                  bg: colors.secondarySoft,
+                  route: '/(tabs)/finances' as const,
+                },
+                {
+                  label: 'Ask Nemo',
+                  icon: <Sparkles size={18} color={colors.text} />,
+                  bg: colors.surfaceHighlight,
+                  route: '/(tabs)/nemo' as const,
+                },
+              ].map((act) => (
+                <Pressable
+                  key={act.label}
+                  onPress={() => {
+                    triggerHaptic('light');
+                    router.push(act.route);
+                  }}
+                  style={styles.quickActionItem}>
+                  <View
+                    style={[
+                      styles.quickActionCircle,
+                      { backgroundColor: act.bg, borderColor: colors.border },
+                    ]}>
+                    {act.icon}
+                  </View>
+                  <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                    {act.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
 
             {/* Inline Ask Nemo Prompt Bar */}
             <Pressable
@@ -756,8 +832,27 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   scroll: {
     padding: Spacing.xl,
-    paddingBottom: Spacing.xxxl,
+    paddingBottom: 100,
     gap: Spacing.lg,
+  },
+  quickActionsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.xs,
+  },
+  quickActionItem: {
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  quickActionCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   header: {
     flexDirection: 'row',
